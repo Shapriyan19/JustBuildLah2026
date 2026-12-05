@@ -39,7 +39,12 @@ import type {
   RaceRoom,
   TransportMode,
 } from './types';
-import { playCommentaryAudio, stopCommentaryAudio } from './utils/audioPlayer';
+import {
+  playCommentaryAudio,
+  playDepartureAlertChime,
+  stopCommentaryAudio,
+  unlockAudio,
+} from './utils/audioPlayer';
 import { initTelegramWebApp, triggerHaptic } from './utils/telegram';
 
 function toTimeInputValue(ms: number): string {
@@ -61,30 +66,6 @@ function parseTimeInputToFutureMs(hhmm: string): number {
     target.setDate(target.getDate() + 1);
   }
   return target.getTime();
-}
-
-function playDepartureAlertChime() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ctx = new AudioCtx();
-    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.value = freq;
-      const start = ctx.currentTime + idx * 0.1;
-      gain.gain.setValueAtTime(0.11, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.22);
-    });
-  } catch {
-    // Ignore autoplay restriction
-  }
 }
 
 const TRANSPORT_UI: Array<{
@@ -153,6 +134,7 @@ export function App() {
   const gpsWatchRef = useRef<number | null>(null);
   const lastSpokenCommentIdRef = useRef<string | null>(null);
   const meIdRef = useRef<string | undefined>(undefined);
+  const countdownShownForRoomRef = useRef<boolean>(false);
 
   useEffect(() => {
     meIdRef.current = me?.id;
@@ -240,7 +222,8 @@ export function App() {
         });
       }
 
-      if (notif.playerId === meIdRef.current) {
+      if (notif.playerId === meIdRef.current && !countdownShownForRoomRef.current) {
+        countdownShownForRoomRef.current = true;
         setCountdownTriggersServerStart(false);
         setShowCountdown(true);
       }
@@ -308,6 +291,7 @@ export function App() {
   }
 
   async function handleCreateAndJoin(autoDemo = false) {
+    unlockAudio();
     setBusy(true);
     setError(null);
     try {
@@ -363,6 +347,7 @@ export function App() {
         const botRes = await fetch(`/api/rooms/${created.code}/demo-bots`, { method: 'POST' });
         const { room: withBots } = (await botRes.json()) as { room: RaceRoom };
         setRoom(withBots);
+        countdownShownForRoomRef.current = true;
         setCountdownTriggersServerStart(true);
         setShowCountdown(true);
       }
@@ -375,6 +360,7 @@ export function App() {
 
   async function handleJoinExisting() {
     if (!joinCode.trim()) return;
+    unlockAudio();
     setBusy(true);
     setError(null);
     try {
@@ -501,6 +487,8 @@ export function App() {
   function resetToLobby() {
     stopCommentaryAudio();
     lastSpokenCommentIdRef.current = null;
+    countdownShownForRoomRef.current = false;
+    setShowCountdown(false);
     setDepartureBanner(null);
     setRoom(null);
     setMe(null);
@@ -1021,6 +1009,7 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => {
+                    countdownShownForRoomRef.current = true;
                     setCountdownTriggersServerStart(true);
                     setShowCountdown(true);
                   }}
