@@ -1,0 +1,87 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@layer base {
+  :root {
+    --bg-canvas: #111214;
+    --bg-surface: #181A1E;
+    --bg-elevated: #22252B;
+    --border-subtle: #2C3038;
+    --border-strong: #3B404B;
+    --ink-primary: #F4F4F5;
+    --ink-secondary: #A1A1AA;
+    --ink-muted: #71717A;
+    --accent-racing: #D93829;
+    --accent-gold: #D4A039;
+    --accent-sage: #22A06B;
+  }
+
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    overflow-x: hidden;
+  }
+
+  .font-arcade {
+    font-family: 'Chakra Petch', system-ui, sans-serif;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle motorsport checkered accent */
+.bg-checkered {
+  background-image:
+    linear-gradient(45deg, #181a1e 25%, transparent 25%),
+    linear-gradient(-45deg, #181a1e 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #181a1e 75%),
+    linear-gradient(-45deg, transparent 75%, #181a1e 75%);
+  background-size: 12px 12px;
+  background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+  background-color: #3f434c;
+}
+
+@keyframes kartBounce {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.animate-kart {
+  animation: kartBounce 0.7s ease-in-out infinite;
+}
+
+@keyframes countdownPop {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-countdown {
+  animation: countdownPop 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+  background: rgba(17, 18, 20, 0.75) !important;
+  color: #a1a1aa !important;
+}
+.maplibregl-ctrl-attrib a {
+  color: #e4e4e7 !important;
+}
