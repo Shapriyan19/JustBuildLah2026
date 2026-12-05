@@ -5,8 +5,28 @@ import { raceStore } from './raceStore.js';
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN?.trim() || '';
 const APP_BASE_URL = (process.env.APP_BASE_URL?.trim() || 'http://localhost:8080').replace(/\/$/, '');
 
+let cachedBotUsername: string | null = null;
+
 export function isTelegramEnabled(): boolean {
   return Boolean(TELEGRAM_BOT_TOKEN);
+}
+
+async function getBotUsername(): Promise<string | null> {
+  if (!TELEGRAM_BOT_TOKEN) return null;
+  if (cachedBotUsername) return cachedBotUsername;
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe`);
+    if (res.ok) {
+      const data = (await res.json()) as { ok?: boolean; result?: { username?: string } };
+      if (data.ok && data.result?.username) {
+        cachedBotUsername = data.result.username;
+        return cachedBotUsername;
+      }
+    }
+  } catch {
+    // Ignore
+  }
+  return null;
 }
 
 async function telegramApi(method: string, payload: Record<string, unknown>): Promise<void> {
@@ -104,6 +124,12 @@ export async function handleTelegramWebhook(
     });
 
     const launchUrl = `${APP_BASE_URL}/?room=${room.code}`;
+    const isPrivateChat = msg.chat.type === 'private';
+    const botUsername = isPrivateChat ? null : await getBotUsername();
+    const groupButtonUrl = botUsername
+      ? `https://t.me/${botUsername}?startapp=${room.code}`
+      : launchUrl;
+
     await telegramApi('sendMessage', {
       chat_id: msg.chat.id,
       text: `🏎️ <b>Meetup GP — Race Created!</b>\n\n🏁 Destination: <b>${room.destination.name}</b>\n🔑 Room Code: <code>${room.code}</code>\n\nTap below to pick your SG kart, or share your Live Location in this chat!`,
@@ -111,10 +137,15 @@ export async function handleTelegramWebhook(
       reply_markup: {
         inline_keyboard: [
           [
-            {
-              text: `🏁 Join Race (${room.code})`,
-              web_app: { url: launchUrl },
-            },
+            isPrivateChat
+              ? {
+                  text: `🏁 Join Race (${room.code})`,
+                  web_app: { url: launchUrl },
+                }
+              : {
+                  text: `🏁 Join Race (${room.code})`,
+                  url: groupButtonUrl,
+                },
           ],
         ],
       },
