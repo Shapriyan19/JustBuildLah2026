@@ -85,6 +85,10 @@ export interface Player {
   individualStartedAtMs?: number;
   /** Whether the departure notification has already been triggered for this player */
   departureNotified?: boolean;
+  /** Demo-only: extra seconds past leaveByMs before this bot actually starts moving */
+  demoLateDepartSec?: number;
+  /** Demo-only: simulated minutes behind schedule (e.g. 7 = left 7 mins late) */
+  simulatedDelayMinutes?: number;
   /** 0 to 100 journey progress */
   progressPct: number;
   /** Fair punctuality score used for ranking (higher = better on-time adherence) */

@@ -45,7 +45,6 @@ export function initTelegramWebApp(): TelegramUserContext {
   try {
     tg.ready?.();
     tg.expand?.();
-    tg.requestFullscreen?.();
     tg.setHeaderColor?.('#111214');
     tg.setBackgroundColor?.('#111214');
   } catch {
