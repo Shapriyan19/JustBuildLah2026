@@ -440,15 +440,19 @@ setInterval(() => {
     io.to(room.code).emit('player:time_to_leave', notification);
     broadcastRoom(room);
 
-    void generateCommentary({
-      room,
-      eventType: 'departure',
-      highlightPlayerName: player.name,
-      extraContext: `${player.name} is leaving from ${player.startAreaName} via ${player.transportMode.toUpperCase()}`,
-    }).then((comment) => {
-      raceStore.addCommentary(room.code, comment);
-      broadcastRoom(room);
-    });
+    // In Demo Mode, only generate spoken departure commentary for human players (not every bot)
+    // so announcements never pile up or delay behind each other.
+    if (!room.isDemoMode || !player.isBot) {
+      void generateCommentary({
+        room,
+        eventType: 'departure',
+        highlightPlayerName: player.name,
+        extraContext: `${player.name} is leaving from ${player.startAreaName} via ${player.transportMode.toUpperCase()}`,
+      }).then((comment) => {
+        raceStore.addCommentary(room.code, comment);
+        broadcastRoom(room);
+      });
+    }
 
     if (room.telegramChatId) {
       void notifyTelegramGroup(

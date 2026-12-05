@@ -276,7 +276,7 @@ export class RaceStore {
     const ordered = [...room.players].sort((a, b) => b.etaMinutes - a.etaMinutes);
 
     ordered.forEach((p, idx) => {
-      const delaySec = idx * 3; // 0s, 3s, 6s, 9s, 12s staggered individual start times
+      const delaySec = idx * 7; // 0s, 7s, 14s, 21s staggered individual start times
       p.leaveByMs = nowMs + delaySec * 1000;
       p.playerState = delaySec === 0 ? 'racing' : 'waiting_to_leave';
       p.individualStartedAtMs = delaySec === 0 ? nowMs : undefined;
