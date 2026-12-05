@@ -34,6 +34,7 @@ export const CommentaryFeed: React.FC<Props> = ({
                 audioBase64: latest.audioBase64,
                 audioMimeType: latest.audioMimeType,
                 muted: false,
+                immediate: true,
               });
             } else {
               onToggleMute();
@@ -139,6 +140,7 @@ export const CommentaryFeed: React.FC<Props> = ({
                         audioBase64: item.audioBase64,
                         audioMimeType: item.audioMimeType,
                         muted: false,
+                        immediate: true,
                       })
                     }
                     className="text-zinc-400 hover:text-zinc-100 p-1 shrink-0 cursor-pointer"

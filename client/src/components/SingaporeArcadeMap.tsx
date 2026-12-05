@@ -422,12 +422,12 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
   };
 
   return (
-    <div className="relative w-full h-full min-h-[360px] rounded-2xl overflow-hidden border border-[#2C3038] shadow-xl bg-[#14161A]">
+    <div className="relative w-full h-full overflow-hidden bg-[#14161A]">
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Natural Matte Map Controls */}
-      <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
-        <div className="flex rounded-full bg-[#14161A]/90 border border-[#323640] p-0.5 backdrop-blur-md shadow-md">
+      {/* Compact Map Controls (bottom-left above sheet or top-right) */}
+      <div className="absolute top-20 left-3 right-3 flex flex-wrap items-center gap-1.5 z-10 pointer-events-none">
+        <div className="flex rounded-full bg-[#14161A]/85 border border-[#323640] p-0.5 backdrop-blur-md shadow-md pointer-events-auto">
           <button
             type="button"
             onClick={() => setMapTheme('night')}
@@ -456,7 +456,7 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
 
         <button
           onClick={toggleCamera}
-          className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#14161A]/90 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer transition-colors"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#14161A]/85 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer transition-colors pointer-events-auto"
         >
           {cameraMode === '3d' ? <Compass className="w-3 h-3 text-zinc-400" /> : <Eye className="w-3 h-3 text-zinc-400" />}
           {cameraMode === '3d' ? 'Overview' : '3D Cam'}
@@ -464,7 +464,7 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
 
         <button
           onClick={focusFinish}
-          className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#14161A]/90 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer transition-colors"
+          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#14161A]/85 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer transition-colors pointer-events-auto"
         >
           <Flag className="w-3 h-3 text-[#D4A039]" />
           Finish
@@ -472,23 +472,15 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
 
         <button
           onClick={() => setShowTransit(!showTransit)}
-          className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer border transition-colors ${
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer border transition-colors pointer-events-auto ${
             showTransit
               ? 'bg-[#162B22]/90 border-[#2B5944] text-[#4BCE97]'
-              : 'bg-[#14161A]/90 border-[#323640] text-zinc-400'
+              : 'bg-[#14161A]/85 border-[#323640] text-zinc-400'
           }`}
         >
           <Train className="w-3 h-3" />
-          MRT/Bus {showTransit ? 'On' : 'Off'}
+          MRT/Bus
         </button>
-      </div>
-
-      {/* Subtle Transport Legend */}
-      <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#14161A]/85 border border-[#2C3038] text-[10px] font-medium text-zinc-300 backdrop-blur-md pointer-events-none">
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#00E5A0]" />MRT</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#FF3D5A]" />Bus</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#00B2FF]" />Cab</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#FFD23F]" />Walk</span>
       </div>
     </div>
   );
