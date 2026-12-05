@@ -148,7 +148,9 @@ export class DemoSimulator {
       if (result.raceJustCompleted) raceCompleted = true;
     }
 
-    onRoomUpdated(latestRoom);
+    if (!raceCompleted) {
+      onRoomUpdated(latestRoom);
+    }
 
     // Pause kart ticks while Gemini generates commentary so audio & movement stay tightly in sync
     if (overtakeLeaderName && state.tick - state.lastOvertakeTick >= 22 && !raceCompleted) {
@@ -195,16 +197,21 @@ export class DemoSimulator {
 
     if (raceCompleted) {
       this.stop(code);
+      // Generate & attach the forfeit FIRST so the Podium Modal opens with the Forfeit already ready!
       const forfeit = await generateForfeit(latestRoom);
       raceStore.setForfeit(code, forfeit);
-      const finishComment = await generateCommentary({
+      onRoomUpdated(latestRoom);
+      onRaceFinished?.(latestRoom);
+
+      // Stream the celebratory finish commentary audio right after without blocking the forfeit card
+      void generateCommentary({
         room: latestRoom,
         eventType: 'finish',
         extraContext: `Forfeit assigned to ${forfeit.loserName}: ${forfeit.forfeitDetail}`,
+      }).then((finishComment) => {
+        raceStore.addCommentary(code, finishComment);
+        onRoomUpdated(latestRoom);
       });
-      raceStore.addCommentary(code, finishComment);
-      onRoomUpdated(latestRoom);
-      onRaceFinished?.(latestRoom);
     }
   }
 }

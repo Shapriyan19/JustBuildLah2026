@@ -402,29 +402,31 @@ io.on('connection', (socket) => {
       try {
         const code = payload.code.toUpperCase();
         const result = raceStore.updatePlayerLocation(code, payload.playerId, payload.location);
-        broadcastRoom(result.room);
-
-        if (result.overtakeBy && !result.raceJustCompleted) {
-          const comment = await generateCommentary({
-            room: result.room,
-            eventType: 'overtake',
-            highlightPlayerName: result.overtakeBy.name,
-          });
-          raceStore.addCommentary(code, comment);
-          broadcastRoom(result.room);
-        }
-
         if (result.raceJustCompleted) {
           const forfeit = await generateForfeit(result.room);
           raceStore.setForfeit(code, forfeit);
-          const finishComment = await generateCommentary({
+          broadcastRoom(result.room);
+          void notifyRaceFinished(result.room);
+
+          void generateCommentary({
             room: result.room,
             eventType: 'finish',
             extraContext: `Forfeit for ${forfeit.loserName}: ${forfeit.forfeitDetail}`,
+          }).then((finishComment) => {
+            raceStore.addCommentary(code, finishComment);
+            broadcastRoom(result.room);
           });
-          raceStore.addCommentary(code, finishComment);
+        } else {
           broadcastRoom(result.room);
-          void notifyRaceFinished(result.room);
+          if (result.overtakeBy) {
+            const comment = await generateCommentary({
+              room: result.room,
+              eventType: 'overtake',
+              highlightPlayerName: result.overtakeBy.name,
+            });
+            raceStore.addCommentary(code, comment);
+            broadcastRoom(result.room);
+          }
         }
       } catch (err) {
         socket.emit('race:error', { message: (err as Error).message });
