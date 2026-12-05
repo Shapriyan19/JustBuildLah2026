@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
-import { Compass, Eye, Flag, Moon, Sun, Train } from 'lucide-react';
+import { Compass, Flag, Home, Moon, SlidersHorizontal, Sun, Train } from 'lucide-react';
 import type { Player, SGBusStop, SGDestination, SGMrtStation, TransportMode } from '../types';
 import { applySingaporeArcadeTheme, type MapThemeId } from '../utils/mapThemes';
-import { getKartSvgMarkup, KART_COLORS } from './KartSprites';
+import { getKartSvgMarkup } from './KartSprites';
 
 interface Props {
   destination: SGDestination;
@@ -11,14 +11,14 @@ interface Props {
   currentPlayerId?: string;
 }
 
-const SINGAPORE_CENTER: [number, number] = [103.8198, 1.3521];
+const SINGAPORE_CENTER: [number, number] = [103.8198, 1.345];
 const ARCADE_MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
 
 const TRANSPORT_META: Record<TransportMode, { emoji: string; label: string; color: string }> = {
-  mrt: { emoji: '🚆', label: 'MRT', color: '#00E5A0' },
-  bus: { emoji: '🚌', label: 'BUS', color: '#FF3D5A' },
-  cab: { emoji: '🚕', label: 'CAB', color: '#00B2FF' },
-  walk: { emoji: '🚶', label: 'WALK', color: '#FFD23F' },
+  mrt: { emoji: '🚆', label: 'MRT', color: '#22C55E' },
+  bus: { emoji: '🚌', label: 'BUS', color: '#EF4444' },
+  cab: { emoji: '🚕', label: 'CAB', color: '#38BDF8' },
+  walk: { emoji: '🚶', label: 'WALK', color: '#F59E0B' },
 };
 
 function rankOrdinal(rank: number): string {
@@ -26,6 +26,11 @@ function rankOrdinal(rank: number): string {
   if (rank === 2) return '2ND';
   if (rank === 3) return '3RD';
   return `${rank}TH`;
+}
+
+function shortName(name: string): string {
+  const clean = name.trim();
+  return clean.length > 10 ? `${clean.slice(0, 9)}…` : clean;
 }
 
 export const SingaporeArcadeMap: React.FC<Props> = ({
@@ -36,51 +41,57 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const markerSigRef = useRef<Map<string, string>>(new Map());
   const homeMarkersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const finishMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const hasFittedBoundsRef = useRef(false);
 
-  // Smooth 60fps continuous interpolation targets & current visual positions
+  // 60fps continuous interpolation refs
   const targetCoordsRef = useRef<Map<string, [number, number]>>(new Map());
   const visualCoordsRef = useRef<Map<string, [number, number]>>(new Map());
 
-  const [cameraMode, setCameraMode] = useState<'3d' | 'overview'>('3d');
   const [mapTheme, setMapTheme] = useState<MapThemeId>('night');
-  const [showTransit, setShowTransit] = useState(true);
+  // Off by default so routes and karts are clean & uncluttered; toggleable via Filter pill!
+  const [showMrt, setShowMrt] = useState(false);
+  const [showBusStops, setShowBusStops] = useState(false);
+  const [showHomes, setShowHomes] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
 
-  // 1. Initialize MapLibre 3D Singapore Map
+  // 1. Initialize Lightweight MapLibre Singapore Map (Starts Zoomed Out showing full paths!)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: ARCADE_MAP_STYLE,
-      center: [destination.lng || SINGAPORE_CENTER[0], destination.lat || SINGAPORE_CENTER[1]],
-      zoom: 14.2,
-      pitch: 62,
-      bearing: -18,
+      center: SINGAPORE_CENTER,
+      zoom: 11.1,
+      pitch: 20,
+      bearing: 0,
+      maxPitch: 60,
+      fadeDuration: 150,
       attributionControl: { compact: true },
     });
 
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), 'bottom-right');
 
     map.on('load', () => {
-      // Real Road / MRT / Walk Route Polylines
+      // Crisp, lightweight 2-pass route polylines (no heavy GPU line-blur)
       map.addSource('race-routes', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
       });
 
       map.addLayer({
-        id: 'race-routes-glow',
+        id: 'race-routes-casing',
         type: 'line',
         source: 'race-routes',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
-          'line-color': ['get', 'color'],
-          'line-width': 7,
-          'line-opacity': 0.28,
-          'line-blur': 4,
+          'line-color': '#090b0f',
+          'line-width': 6.5,
+          'line-opacity': 0.85,
         },
       });
 
@@ -91,12 +102,12 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': 3.2,
-          'line-opacity': 0.92,
+          'line-width': 3.5,
+          'line-opacity': 0.95,
         },
       });
 
-      // Singapore MRT Stations Layer
+      // Optional Singapore MRT Stations Layer (hidden by default until toggled ON)
       map.addSource('sg-mrt', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -106,10 +117,11 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
         id: 'sg-mrt-dots',
         type: 'circle',
         source: 'sg-mrt',
+        layout: { visibility: 'none' },
         paint: {
-          'circle-radius': 5.5,
+          'circle-radius': 4.5,
           'circle-color': ['get', 'color'],
-          'circle-stroke-width': 2,
+          'circle-stroke-width': 1.5,
           'circle-stroke-color': '#ffffff',
         },
       });
@@ -118,21 +130,22 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
         id: 'sg-mrt-labels',
         type: 'symbol',
         source: 'sg-mrt',
-        minzoom: 11.2,
+        minzoom: 12,
         layout: {
+          visibility: 'none',
           'text-field': ['concat', ['get', 'code'], ' ', ['get', 'shortName']],
           'text-size': 10,
-          'text-offset': [0, 1.15],
+          'text-offset': [0, 1.1],
           'text-anchor': 'top',
         },
         paint: {
-          'text-color': '#f8fafc',
-          'text-halo-color': '#0f172a',
-          'text-halo-width': 1.5,
+          'text-color': '#f4f4f5',
+          'text-halo-color': '#0d1117',
+          'text-halo-width': 1.2,
         },
       });
 
-      // Singapore Bus Stops Layer
+      // Optional Singapore Bus Stops Layer (hidden by default until toggled ON)
       map.addSource('sg-bus-stops', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features: [] },
@@ -142,12 +155,13 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
         id: 'sg-bus-dots',
         type: 'circle',
         source: 'sg-bus-stops',
-        minzoom: 12,
+        minzoom: 12.5,
+        layout: { visibility: 'none' },
         paint: {
-          'circle-radius': 3.5,
-          'circle-color': '#fb7185',
-          'circle-stroke-width': 1.2,
-          'circle-stroke-color': '#0f172a',
+          'circle-radius': 3.2,
+          'circle-color': '#f43f5e',
+          'circle-stroke-width': 1,
+          'circle-stroke-color': '#0d1117',
         },
       });
 
@@ -159,6 +173,7 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
     return () => {
       markersRef.current.forEach((m) => m.remove());
       markersRef.current.clear();
+      markerSigRef.current.clear();
       homeMarkersRef.current.forEach((m) => m.remove());
       homeMarkersRef.current.clear();
       finishMarkerRef.current?.remove();
@@ -167,10 +182,25 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
     };
   }, []);
 
-  // 2. Load Singapore MRT Stations & Nearby Bus Stops
+  // 2. Apply Clean Lightweight Theme (3D buildings appear automatically when zoomed in >= 14.5)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
+    applySingaporeArcadeTheme(map, mapTheme);
+  }, [mapTheme, mapReady]);
+
+  // 3. Lazy-load Transit Data ONLY when user turns MRT or Bus Stops filter ON
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    const mrtVis = showMrt ? 'visible' : 'none';
+    const busVis = showBusStops ? 'visible' : 'none';
+    if (map.getLayer('sg-mrt-dots')) map.setLayoutProperty('sg-mrt-dots', 'visibility', mrtVis);
+    if (map.getLayer('sg-mrt-labels')) map.setLayoutProperty('sg-mrt-labels', 'visibility', mrtVis);
+    if (map.getLayer('sg-bus-dots')) map.setLayoutProperty('sg-bus-dots', 'visibility', busVis);
+
+    if (!showMrt && !showBusStops) return;
 
     void fetch(`/api/sg/transit?lat=${destination.lat}&lng=${destination.lng}&radius=2200`)
       .then((r) => r.json())
@@ -204,26 +234,9 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
         }
       })
       .catch(() => {});
-  }, [destination.lat, destination.lng, mapReady]);
+  }, [showMrt, showBusStops, destination.lat, destination.lng, mapReady]);
 
-  // Apply Sunny Arcade Circuit or Marina Bay Night GP theme + 3D Singapore buildings
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    applySingaporeArcadeTheme(map, mapTheme);
-  }, [mapTheme, mapReady]);
-
-  // Toggle MRT & Bus Stop layer visibility
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    const vis = showTransit ? 'visible' : 'none';
-    for (const id of ['sg-mrt-dots', 'sg-mrt-labels', 'sg-bus-dots']) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', vis);
-    }
-  }, [showTransit, mapReady]);
-
-  // 3. 60fps Continuous Animation Loop (smoothly glides karts between server ticks)
+  // 4. Lightweight 60fps Continuous Kart Glide
   useEffect(() => {
     let rafId = 0;
 
@@ -233,8 +246,12 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
         if (!marker) continue;
 
         const current = visualCoordsRef.current.get(id) ?? target;
-        const nextLng = current[0] + (target[0] - current[0]) * 0.14;
-        const nextLat = current[1] + (target[1] - current[1]) * 0.14;
+        const dLng = target[0] - current[0];
+        const dLat = target[1] - current[1];
+        if (Math.abs(dLng) < 1e-6 && Math.abs(dLat) < 1e-6) continue;
+
+        const nextLng = current[0] + dLng * 0.16;
+        const nextLat = current[1] + dLat * 0.16;
 
         visualCoordsRef.current.set(id, [nextLng, nextLat]);
         marker.setLngLat([nextLng, nextLat]);
@@ -247,7 +264,7 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
-  // 4. Update Finish Line marker
+  // 5. Finish Line Marker
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -257,12 +274,11 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
     const el = document.createElement('div');
     el.className = 'flex flex-col items-center pointer-events-none';
     el.innerHTML = `
-      <div class="px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 font-arcade font-bold text-xs shadow-lg border-2 border-slate-950 whitespace-nowrap flex items-center gap-1">
+      <div class="px-2.5 py-1 rounded-full bg-[#D4A039] text-[#111214] font-arcade font-bold text-[11px] shadow-md border border-[#111214] whitespace-nowrap flex items-center gap-1">
         <span>🏁</span>
         <span>${destination.name}</span>
       </div>
-      <div class="w-8 h-3 bg-checkered border-2 border-slate-950 rounded-sm mt-1 shadow-md"></div>
-      <div class="w-1 h-4 bg-slate-950"></div>
+      <div class="w-6 h-2.5 bg-checkered border border-[#111214] rounded-sm mt-0.5"></div>
     `;
 
     finishMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'bottom' })
@@ -270,7 +286,7 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
       .addTo(map);
   }, [destination]);
 
-  // 5. Sync Player Markers, Home Start Pins, Target Coordinates, and Real Route Polylines
+  // 6. Sync Karts, Route Polylines, Optional Home Pins, and Auto-Fit Zoomed-Out Route Overview
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -281,46 +297,30 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
       if (!activeIds.has(id)) {
         marker.remove();
         markersRef.current.delete(id);
+        markerSigRef.current.delete(id);
         targetCoordsRef.current.delete(id);
         visualCoordsRef.current.delete(id);
       }
     }
 
-    for (const [id, homeMarker] of homeMarkersRef.current.entries()) {
-      if (!activeIds.has(id)) {
-        homeMarker.remove();
-        homeMarkersRef.current.delete(id);
+    // Manage optional Home Start pins
+    if (!showHomes) {
+      homeMarkersRef.current.forEach((m) => m.remove());
+      homeMarkersRef.current.clear();
+    } else {
+      for (const [id, hm] of homeMarkersRef.current.entries()) {
+        if (!activeIds.has(id)) {
+          hm.remove();
+          homeMarkersRef.current.delete(id);
+        }
       }
     }
 
     for (const player of players) {
       const isMe = player.id === currentPlayerId;
-      const palette = KART_COLORS[player.kart];
       const mode = TRANSPORT_META[player.transportMode ?? 'mrt'];
-      const rankBg =
-        player.rank === 1
-          ? 'bg-amber-400 text-slate-950'
-          : player.rank === 2
-            ? 'bg-slate-200 text-slate-950'
-            : player.rank === 3
-              ? 'bg-orange-400 text-slate-950'
-              : 'bg-rose-500 text-white';
-
       const isRacing = player.playerState === 'racing';
       const isWaiting = player.playerState === 'waiting_to_leave';
-      const markerHtml = `
-        <div class="flex flex-col items-center select-none ${isMe ? 'scale-110 z-20' : 'z-10'}">
-          <div class="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-arcade font-bold shadow-lg border border-slate-950 ${rankBg} whitespace-nowrap">
-            <span>${isWaiting ? '⏱ WAIT' : rankOrdinal(player.rank)}</span>
-            <span>${player.name}${isMe ? ' (YOU)' : ''}</span>
-            <span class="px-1 rounded bg-slate-950/85 text-white text-[9px]">${mode.emoji} ${mode.label}</span>
-          </div>
-          <div class="${isRacing ? 'animate-kart' : 'opacity-85'} drop-shadow-[0_6px_6px_rgba(0,0,0,0.72)]">
-            ${getKartSvgMarkup(player.kart, 56, player.avatar ?? 'cap', isRacing)}
-          </div>
-          <div class="w-10 h-2 rounded-full opacity-75 blur-[2px] -mt-1" style="background:${palette.primary}"></div>
-        </div>
-      `;
 
       const targetCoord: [number, number] = [
         player.currentLocation.lng,
@@ -328,26 +328,51 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
       ];
       targetCoordsRef.current.set(player.id, targetCoord);
 
+      // Only rebuild marker HTML when rank/state/mode actually changes (huge mobile perf win!)
+      const sig = `${player.rank}|${player.name}|${player.kart}|${player.avatar}|${player.transportMode}|${player.playerState}|${isMe}`;
+      const prevSig = markerSigRef.current.get(player.id);
+
       let marker = markersRef.current.get(player.id);
-      if (!marker) {
-        const el = document.createElement('div');
-        el.innerHTML = markerHtml;
-        visualCoordsRef.current.set(player.id, targetCoord);
-        marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
-          .setLngLat(targetCoord)
-          .addTo(map);
-        markersRef.current.set(player.id, marker);
-      } else {
-        marker.getElement().innerHTML = markerHtml;
+      if (!marker || prevSig !== sig) {
+        const rankBg = isMe
+          ? 'bg-[#D93829] text-white'
+          : player.rank === 1
+            ? 'bg-[#D4A039] text-[#111214]'
+            : 'bg-[#181A1E]/95 text-zinc-100';
+
+        const markerHtml = `
+          <div class="flex flex-col items-center select-none ${isMe ? 'z-20' : 'z-10'}">
+            <div class="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-arcade font-bold border border-black/80 ${rankBg} whitespace-nowrap shadow">
+              <span>${isWaiting ? '⏱' : rankOrdinal(player.rank)}</span>
+              <span>${shortName(player.name)}</span>
+              <span class="opacity-80">${mode.emoji}</span>
+            </div>
+            <div class="${isRacing ? 'animate-kart' : 'opacity-80'}">
+              ${getKartSvgMarkup(player.kart, isMe ? 50 : 42, player.avatar ?? 'cap', isRacing)}
+            </div>
+          </div>
+        `;
+
+        markerSigRef.current.set(player.id, sig);
+        if (!marker) {
+          const el = document.createElement('div');
+          el.innerHTML = markerHtml;
+          visualCoordsRef.current.set(player.id, targetCoord);
+          marker = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+            .setLngLat(targetCoord)
+            .addTo(map);
+          markersRef.current.set(player.id, marker);
+        } else {
+          marker.getElement().innerHTML = markerHtml;
+        }
       }
 
-      // Add a small Home Start pin at the player's exact house location
-      if (!homeMarkersRef.current.has(player.id)) {
+      if (showHomes && !homeMarkersRef.current.has(player.id)) {
         const homeEl = document.createElement('div');
         homeEl.className = 'pointer-events-none';
         homeEl.innerHTML = `
-          <div class="px-1.5 py-0.5 rounded-md bg-slate-950/85 border border-slate-600 text-[9px] text-slate-200 whitespace-nowrap shadow">
-            🏠 ${player.name}'s Home
+          <div class="px-1.5 py-0.5 rounded bg-[#14161A]/90 border border-[#323640] text-[9px] text-zinc-300 whitespace-nowrap">
+            🏠 ${shortName(player.name)}
           </div>
         `;
         const hm = new maplibregl.Marker({ element: homeEl, anchor: 'center' })
@@ -357,7 +382,7 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
       }
     }
 
-    // Draw real road / MRT / walk route polylines
+    // Update clean route polylines
     if (mapReady && map.getSource('race-routes')) {
       const features = players.map((p) => {
         const coords =
@@ -383,104 +408,175 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
         type: 'FeatureCollection',
         features,
       });
-    }
-  }, [players, destination, currentPlayerId, mapReady]);
 
-  const toggleCamera = () => {
+      // Auto-fit once so user immediately sees EVERY player's complete route path in zoomed-out view!
+      if (!hasFittedBoundsRef.current && players.length > 0) {
+        hasFittedBoundsRef.current = true;
+        const bounds = new maplibregl.LngLatBounds();
+        bounds.extend([destination.lng, destination.lat]);
+        for (const p of players) {
+          bounds.extend([p.startLocation.lng, p.startLocation.lat]);
+          bounds.extend([p.currentLocation.lng, p.currentLocation.lat]);
+        }
+        map.fitBounds(bounds, {
+          padding: { top: 135, bottom: 95, left: 40, right: 40 },
+          maxZoom: 13.2,
+          pitch: 20,
+          duration: 600,
+        });
+      }
+    }
+  }, [players, destination, currentPlayerId, mapReady, showHomes]);
+
+  const fitAllRoutes = () => {
     const map = mapRef.current;
     if (!map) return;
-
-    if (cameraMode === '3d') {
-      setCameraMode('overview');
-      map.easeTo({
-        center: SINGAPORE_CENTER,
-        zoom: 10.8,
-        pitch: 0,
-        bearing: 0,
-        duration: 700,
-      });
-    } else {
-      setCameraMode('3d');
-      map.easeTo({
-        center: [destination.lng, destination.lat],
-        zoom: 14.5,
-        pitch: 62,
-        bearing: -18,
-        duration: 700,
-      });
+    const bounds = new maplibregl.LngLatBounds();
+    bounds.extend([destination.lng, destination.lat]);
+    for (const p of players) {
+      bounds.extend([p.currentLocation.lng, p.currentLocation.lat]);
+      bounds.extend([p.startLocation.lng, p.startLocation.lat]);
     }
-  };
-
-  const focusFinish = () => {
-    mapRef.current?.easeTo({
-      center: [destination.lng, destination.lat],
-      zoom: 15.2,
-      pitch: 64,
-      bearing: -20,
+    map.fitBounds(bounds, {
+      padding: { top: 135, bottom: 95, left: 40, right: 40 },
+      maxZoom: 13.2,
+      pitch: 15,
+      bearing: 0,
       duration: 600,
     });
   };
 
+  // Zooming into Finish Line (>= 15.2) smoothly reveals themed 3D Singapore buildings!
+  const zoomTo3dFinish = () => {
+    mapRef.current?.easeTo({
+      center: [destination.lng, destination.lat],
+      zoom: 15.4,
+      pitch: 58,
+      bearing: -15,
+      duration: 700,
+    });
+  };
+
+  const activeFiltersCount = (showMrt ? 1 : 0) + (showBusStops ? 1 : 0) + (showHomes ? 1 : 0);
+
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#14161A]">
+    <div className="relative w-full h-full overflow-hidden bg-[#0d1117]">
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Compact Map Controls (bottom-left above sheet or top-right) */}
-      <div className="absolute top-20 left-3 right-3 flex flex-wrap items-center gap-1.5 z-10 pointer-events-none">
-        <div className="flex rounded-full bg-[#14161A]/85 border border-[#323640] p-0.5 backdrop-blur-md shadow-md pointer-events-auto">
+      {/* Clean Single-Row Map Controls Bar (Positioned safely below Floating Top Header) */}
+      <div className="absolute top-[74px] left-3 right-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
+        <div className="flex items-center gap-1.5 flex-wrap pointer-events-auto">
+          <div className="flex rounded-full bg-[#14161A]/90 border border-[#323640] p-0.5 backdrop-blur-md shadow">
+            <button
+              type="button"
+              onClick={() => setMapTheme('night')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
+                mapTheme === 'night'
+                  ? 'bg-zinc-100 text-[#111214]'
+                  : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              <Moon className="w-3 h-3" />
+              Night
+            </button>
+            <button
+              type="button"
+              onClick={() => setMapTheme('sunny')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
+                mapTheme === 'sunny'
+                  ? 'bg-zinc-100 text-[#111214]'
+                  : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              <Sun className="w-3 h-3" />
+              Sunny
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setMapTheme('night')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
-              mapTheme === 'night'
-                ? 'bg-zinc-100 text-[#111214]'
-                : 'text-zinc-400 hover:text-zinc-100'
-            }`}
+            onClick={fitAllRoutes}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#14161A]/90 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow cursor-pointer"
           >
-            <Moon className="w-3 h-3" />
-            Night GP
+            <Compass className="w-3 h-3 text-zinc-400" />
+            Routes
           </button>
+
           <button
             type="button"
-            onClick={() => setMapTheme('sunny')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
-              mapTheme === 'sunny'
-                ? 'bg-zinc-100 text-[#111214]'
-                : 'text-zinc-400 hover:text-zinc-100'
-            }`}
+            onClick={zoomTo3dFinish}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#14161A]/90 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow cursor-pointer"
           >
-            <Sun className="w-3 h-3" />
-            Sunny
+            <Flag className="w-3 h-3 text-[#D4A039]" />
+            3D Finish
           </button>
+
+          {/* Compact Layer Filter Popover */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setFilterOpen(!filterOpen)}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md shadow cursor-pointer border transition-colors ${
+                activeFiltersCount > 0 || filterOpen
+                  ? 'bg-zinc-100 border-zinc-100 text-[#111214]'
+                  : 'bg-[#14161A]/90 border-[#323640] text-zinc-200 hover:bg-[#1E2128]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              Layers{activeFiltersCount > 0 ? ` (${activeFiltersCount})` : ''}
+            </button>
+
+            {filterOpen && (
+              <div className="absolute left-0 mt-1.5 w-44 rounded-xl bg-[#181A1E]/95 backdrop-blur-md border border-[#323640] p-2 shadow-2xl space-y-1">
+                <button
+                  type="button"
+                  onClick={() => setShowMrt(!showMrt)}
+                  className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#22252B] flex items-center justify-between text-xs text-zinc-200 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Train className="w-3.5 h-3.5 text-[#4BCE97]" />
+                    MRT Stations
+                  </span>
+                  <span className={`text-[10px] font-semibold ${showMrt ? 'text-[#4BCE97]' : 'text-zinc-500'}`}>
+                    {showMrt ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowBusStops(!showBusStops)}
+                  className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#22252B] flex items-center justify-between text-xs text-zinc-200 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#f43f5e] inline-block ml-0.5" />
+                    Bus Stops
+                  </span>
+                  <span className={`text-[10px] font-semibold ${showBusStops ? 'text-[#4BCE97]' : 'text-zinc-500'}`}>
+                    {showBusStops ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowHomes(!showHomes)}
+                  className="w-full px-2.5 py-1.5 rounded-lg hover:bg-[#22252B] flex items-center justify-between text-xs text-zinc-200 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Home className="w-3.5 h-3.5 text-zinc-400" />
+                    Home Pins
+                  </span>
+                  <span className={`text-[10px] font-semibold ${showHomes ? 'text-[#4BCE97]' : 'text-zinc-500'}`}>
+                    {showHomes ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <p className="px-2 pt-1 text-[10px] text-zinc-500 border-t border-[#262932]">
+                  Zoom in or tap 3D Finish to see 3D buildings.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
-
-        <button
-          onClick={toggleCamera}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#14161A]/85 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer transition-colors pointer-events-auto"
-        >
-          {cameraMode === '3d' ? <Compass className="w-3 h-3 text-zinc-400" /> : <Eye className="w-3 h-3 text-zinc-400" />}
-          {cameraMode === '3d' ? 'Overview' : '3D Cam'}
-        </button>
-
-        <button
-          onClick={focusFinish}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#14161A]/85 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer transition-colors pointer-events-auto"
-        >
-          <Flag className="w-3 h-3 text-[#D4A039]" />
-          Finish
-        </button>
-
-        <button
-          onClick={() => setShowTransit(!showTransit)}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer border transition-colors pointer-events-auto ${
-            showTransit
-              ? 'bg-[#162B22]/90 border-[#2B5944] text-[#4BCE97]'
-              : 'bg-[#14161A]/85 border-[#323640] text-zinc-400'
-          }`}
-        >
-          <Train className="w-3 h-3" />
-          MRT/Bus
-        </button>
       </div>
     </div>
   );

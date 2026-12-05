@@ -263,24 +263,37 @@ export class RaceStore {
   }
 
   /**
-   * In Demo Mode, assigns realistic staggered individual start times (spaced a few seconds apart,
-   * ordered by longest travel time first) so judges watch each racer's personal departure alert
-   * trigger and launch their individual race live!
+   * In Demo Mode, assigns proportional staggered start times based on each player's true travel time
+   * so everyone aims to reach the destination at the SAME target finish time (~38s demo race).
+   * Longest/slowest trip starts at t=0s; shorter/faster trips start proportionally later.
    */
   applyDemoStaggeredSchedule(code: string): RaceRoom {
     const room = this.getRoom(code);
     if (!room) throw new Error(`Race room ${code} not found`);
 
     const nowMs = Date.now();
-    // Sort by longest estimated travel time first (furthest/slowest must leave earliest!)
-    const ordered = [...room.players].sort((a, b) => b.etaMinutes - a.etaMinutes);
+    const maxEta = Math.max(1, ...room.players.map((p) => Math.max(5, p.etaMinutes)));
+    const maxDelayWindowSec = 20; // Stagger window across the first 20s of a ~38s demo race
 
-    ordered.forEach((p, idx) => {
-      const delaySec = idx * 7; // 0s, 7s, 14s, 21s staggered individual start times
+    room.players.forEach((p) => {
+      const eta = Math.max(5, p.etaMinutes);
+      // Shorter trip => larger delay so everyone converges on the finish line together!
+      const ratio = Math.max(0, Math.min(1, (maxEta - eta) / maxEta));
+      const delaySec = Math.round(ratio * maxDelayWindowSec);
       p.leaveByMs = nowMs + delaySec * 1000;
       p.playerState = delaySec === 0 ? 'racing' : 'waiting_to_leave';
       p.individualStartedAtMs = delaySec === 0 ? nowMs : undefined;
       p.departureNotified = delaySec === 0;
+
+      // Make Chloe the realistic "chronically late" friend in Demo Mode:
+      // she ignores her Leave-By alert for 8s (simulating leaving 7 mins late) and arrives late!
+      if (p.isBot && p.name === 'Chloe') {
+        p.demoLateDepartSec = 8;
+        p.simulatedDelayMinutes = 7;
+      } else {
+        p.demoLateDepartSec = 0;
+        p.simulatedDelayMinutes = 0;
+      }
     });
 
     const destCoords = { lat: room.destination.lat, lng: room.destination.lng };

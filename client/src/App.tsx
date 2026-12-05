@@ -966,7 +966,7 @@ export function App() {
 
       {/* Floating Departure Alert Banner */}
       {departureBanner && (
-        <div className="absolute top-32 left-3 right-3 z-20 max-w-md mx-auto pointer-events-auto">
+        <div className="absolute top-[116px] left-3 right-3 z-20 max-w-md mx-auto pointer-events-auto">
           <div className="rounded-2xl bg-[#291818]/95 backdrop-blur-md border border-[#5C2B2B] px-3.5 py-2.5 flex items-center justify-between gap-2.5 shadow-2xl">
             <div className="flex items-center gap-2.5 min-w-0">
               <Bell className="w-4 h-4 text-[#E06C65] shrink-0" />

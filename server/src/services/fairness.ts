@@ -91,7 +91,11 @@ export function evaluatePlayerFairness(
     : nowMs + etaMinutes * 60_000;
 
   // Positive = ahead of target arrival time; Negative = projected late
-  const minutesDelta = Math.round((targetArrivalMs - projectedArrivalMs) / 60_000);
+  const rawMinutesDelta = Math.round((targetArrivalMs - projectedArrivalMs) / 60_000);
+  const minutesDelta =
+    player.simulatedDelayMinutes && player.simulatedDelayMinutes > 0
+      ? -player.simulatedDelayMinutes
+      : rawMinutesDelta;
 
   // Fair score combines:
   // 1) Progress % of their own trip (0..100)
@@ -102,7 +106,10 @@ export function evaluatePlayerFairness(
   const punctualityBonus = waitingForScheduledStart
     ? 5
     : Math.max(-40, Math.min(30, minutesDelta * 2.5));
-  const lateDeparturePenalty = !hasDeparted && nowMs > player.leaveByMs + 30_000 ? -15 : 0;
+  const lateDeparturePenalty =
+    !hasDeparted && (nowMs > player.leaveByMs + 2000 || (player.simulatedDelayMinutes ?? 0) > 0)
+      ? -18
+      : 0;
   const mercyBonus = player.mercyShield ? 6 : 0;
   const finishBonus = hasArrived ? 25 : 0;
 

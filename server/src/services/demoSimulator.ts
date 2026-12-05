@@ -6,11 +6,16 @@ import { computeTransportRoute, pointAlongPath } from './sgGeoService.js';
 
 interface ActiveSimulation {
   timer: ReturnType<typeof setInterval>;
+  startedAtMs: number;
+  targetDemoFinishMs: number;
   tick: number;
   lateAlertSent: boolean;
   finalLapSent: boolean;
   lastOvertakeTick: number;
 }
+
+const TICK_MS = 350;
+const DEMO_RACE_DURATION_MS = 38_000;
 
 export class DemoSimulator {
   private active = new Map<string, ActiveSimulation>();
@@ -41,7 +46,10 @@ export class DemoSimulator {
       onRoomUpdated(room);
     }
 
+    const startedAtMs = Date.now();
     const state: ActiveSimulation = {
+      startedAtMs,
+      targetDemoFinishMs: startedAtMs + DEMO_RACE_DURATION_MS,
       tick: 0,
       lateAlertSent: false,
       finalLapSent: false,
@@ -49,7 +57,7 @@ export class DemoSimulator {
       // 350ms server ticks paired with 60fps client interpolation = buttery smooth movement
       timer: setInterval(() => {
         void this.step(code, state, onRoomUpdated, onRaceFinished);
-      }, 350),
+      }, TICK_MS),
     };
 
     this.active.set(code, state);
@@ -84,16 +92,31 @@ export class DemoSimulator {
     let overtakeLeaderName: string | undefined;
     let raceCompleted = false;
 
+    const nowMs = Date.now();
     for (const player of [...room.players]) {
       if (player.finishedAtMs !== undefined) continue;
       // Wait until this individual racer's personalized Leave By start time is triggered!
       if (player.playerState !== 'racing') continue;
 
+      // Simulate one friend leaving 5-10 mins late past their Leave-By alert!
+      const lateDepartMs = (player.demoLateDepartSec ?? 0) * 1000;
+      if (lateDepartMs > 0 && nowMs < player.leaveByMs + lateDepartMs) {
+        // Refresh fairness badge while visibly stuck at home past Leave-By time
+        const res = raceStore.updatePlayerLocation(code, player.id, player.currentLocation, 0);
+        latestRoom = res.room;
+        continue;
+      }
+
       const botProfile = DEMO_BOT_PROFILES.find((b) => b.name === player.name);
 
-      // Smooth incremental progress along the actual road/MRT/walk polyline
-      const baseStep = botProfile ? 0.0155 * botProfile.speedFactor : 0.017;
-      const wave = 1 + Math.sin(state.tick * 0.25 + player.name.length) * 0.16;
+      // Calibrate speed to each player's allotted travel window so punctual racers converge on
+      // the SAME target finish time, while the late starter finishes genuinely late behind them!
+      const myStartMs = player.leaveByMs ?? state.startedAtMs;
+      const allottedMs = Math.max(12_000, state.targetDemoFinishMs - myStartMs);
+      const ticksToFinish = allottedMs / TICK_MS;
+      const paceFactor = botProfile ? 0.90 + (botProfile.speedFactor - 0.78) * 0.42 : 1.03;
+      const wave = 1 + Math.sin(state.tick * 0.25 + player.name.length) * 0.12;
+      const baseStep = (1 / ticksToFinish) * paceFactor;
       const nextProgress = Math.min(1, (player.routeProgress ?? 0) + baseStep * wave);
 
       const nextPoint = pointAlongPath(player.routePath, nextProgress);
@@ -116,17 +139,22 @@ export class DemoSimulator {
       });
       raceStore.addCommentary(code, comment);
       onRoomUpdated(latestRoom);
-    } else if (!state.lateAlertSent && state.tick === 10 && !raceCompleted) {
-      state.lateAlertSent = true;
-      const tailPlayer = latestRoom.players[latestRoom.players.length - 1];
-      const comment = await generateCommentary({
-        room: latestRoom,
-        eventType: 'late_alert',
-        highlightPlayerName: tailPlayer?.name,
-        extraContext: `${tailPlayer?.name} (${tailPlayer?.transportMode.toUpperCase()}) is currently last (${tailPlayer?.statusBadge})`,
-      });
-      raceStore.addCommentary(code, comment);
-      onRoomUpdated(latestRoom);
+    } else if (!state.lateAlertSent && !raceCompleted) {
+      // Trigger the Gemini late roast right when Chloe is visibly sitting at home past her Leave-By time!
+      const latePlayer = latestRoom.players.find(
+        (p) => (p.demoLateDepartSec ?? 0) > 0 && p.playerState === 'racing' && !p.hasDeparted
+      );
+      if (latePlayer) {
+        state.lateAlertSent = true;
+        const comment = await generateCommentary({
+          room: latestRoom,
+          eventType: 'late_alert',
+          highlightPlayerName: latePlayer.name,
+          extraContext: `${latePlayer.name} is STILL at home 7 minutes past their Leave-By time (${latePlayer.transportMode.toUpperCase()}) while everyone else is on the way!`,
+        });
+        raceStore.addCommentary(code, comment);
+        onRoomUpdated(latestRoom);
+      }
     } else if (!state.finalLapSent && latestRoom.players[0]?.progressPct >= 80 && !raceCompleted) {
       state.finalLapSent = true;
       const leader = latestRoom.players[0];
