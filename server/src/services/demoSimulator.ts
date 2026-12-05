@@ -1,5 +1,5 @@
 import { DEMO_BOT_PROFILES } from '../data/singapore.js';
-import type { RaceRoom } from '../types.js';
+import type { CommentaryItem, ForfeitAssignment, RaceRoom } from '../types.js';
 import { generateCommentary, generateForfeit } from './geminiService.js';
 import { raceStore } from './raceStore.js';
 import { computeTransportRoute, pointAlongPath } from './sgGeoService.js';
@@ -13,6 +13,11 @@ interface ActiveSimulation {
   lateAlertSent: boolean;
   finalLapSent: boolean;
   lastOvertakeTick: number;
+  prefetchedFinish?: Promise<{
+    loserId: string;
+    forfeit: ForfeitAssignment;
+    finishComment: CommentaryItem;
+  }>;
 }
 
 const TICK_MS = 350;
@@ -195,23 +200,66 @@ export class DemoSimulator {
       });
     }
 
+    // Pre-generate the Forfeit + Finish Voice Audio in the background once the 1st racer finishes!
+    // By the time the last-place racer crosses the line 5-8s later, BOTH forfeit & audio are 0ms instant!
+    const finishedCount = latestRoom.players.filter((p) => p.finishedAtMs !== undefined).length;
+    if (!state.prefetchedFinish && !raceCompleted && finishedCount >= 1) {
+      const predictedLoser = latestRoom.players[latestRoom.players.length - 1];
+      if (predictedLoser) {
+        const snapshotRoom = { ...latestRoom, players: [...latestRoom.players] };
+        state.prefetchedFinish = (async () => {
+          const forfeit = await generateForfeit(snapshotRoom);
+          const finishComment = await generateCommentary({
+            room: snapshotRoom,
+            eventType: 'finish',
+            extraContext: `Forfeit assigned to ${forfeit.loserName}: ${forfeit.forfeitDetail}`,
+          });
+          return { loserId: predictedLoser.id, forfeit, finishComment };
+        })();
+      }
+    }
+
     if (raceCompleted) {
       this.stop(code);
-      // Generate & attach the forfeit FIRST so the Podium Modal opens with the Forfeit already ready!
-      const forfeit = await generateForfeit(latestRoom);
-      raceStore.setForfeit(code, forfeit);
-      onRoomUpdated(latestRoom);
-      onRaceFinished?.(latestRoom);
+      const actualLoser = latestRoom.players[latestRoom.players.length - 1];
 
-      // Stream the celebratory finish commentary audio right after without blocking the forfeit card
-      void generateCommentary({
-        room: latestRoom,
-        eventType: 'finish',
-        extraContext: `Forfeit assigned to ${forfeit.loserName}: ${forfeit.forfeitDetail}`,
-      }).then((finishComment) => {
+      // Use pre-warmed Forfeit + Finish Audio if loser matches -> ZERO delay!
+      let forfeit: ForfeitAssignment | undefined;
+      let finishComment: CommentaryItem | undefined;
+
+      if (state.prefetchedFinish) {
+        try {
+          const pre = await state.prefetchedFinish;
+          if (!actualLoser || pre.loserId === actualLoser.id) {
+            forfeit = pre.forfeit;
+            finishComment = pre.finishComment;
+          }
+        } catch {
+          // Fall through to fresh generation
+        }
+      }
+
+      if (!forfeit) {
+        forfeit = await generateForfeit(latestRoom);
+      }
+      raceStore.setForfeit(code, forfeit);
+
+      if (finishComment) {
         raceStore.addCommentary(code, finishComment);
         onRoomUpdated(latestRoom);
-      });
+        onRaceFinished?.(latestRoom);
+      } else {
+        onRoomUpdated(latestRoom);
+        onRaceFinished?.(latestRoom);
+        void generateCommentary({
+          room: latestRoom,
+          eventType: 'finish',
+          extraContext: `Forfeit assigned to ${forfeit.loserName}: ${forfeit.forfeitDetail}`,
+        }).then((comment) => {
+          raceStore.addCommentary(code, comment);
+          onRoomUpdated(latestRoom);
+        });
+      }
     }
   }
 }

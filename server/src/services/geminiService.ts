@@ -9,7 +9,8 @@ import type {
 } from '../types.js';
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY?.trim() || '';
-const TEXT_MODEL = 'gemini-2.5-flash';
+const TEXT_MODEL = 'gemini-2.5-flash-lite';
+const AUDIO_INPUT_MODEL = 'gemini-2.5-flash';
 const TTS_MODEL = 'gemini-2.5-flash-preview-tts';
 
 let aiClient: GoogleGenAI | null = null;
@@ -62,9 +63,9 @@ async function synthesizeAudio(
   if (!ai) return {};
 
   try {
-    const response = await ai.models.generateContent({
+    const ttsPromise = ai.models.generateContent({
       model: TTS_MODEL,
-      contents: [{ parts: [{ text: `Read this like an excited arcade racing announcer: ${text}` }] }],
+      contents: [{ parts: [{ text: `Say energetically like a race announcer: ${text}` }] }],
       config: {
         responseModalities: ['AUDIO'],
         speechConfig: {
@@ -77,13 +78,21 @@ async function synthesizeAudio(
       },
     });
 
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('TTS timeout')), 9000)
+    );
+
+    const response = await Promise.race([ttsPromise, timeoutPromise]);
+
     const parts = response.candidates?.[0]?.content?.parts ?? [];
     for (const part of parts) {
       if (part.inlineData?.data) {
         const mime = part.inlineData.mimeType || 'audio/pcm';
         if (mime.includes('pcm') || mime.includes('L16')) {
+          const wav = pcm16ToWavBase64(part.inlineData.data, 24000);
+          console.log(`[Gemini TTS] Synthesized WAV (${Math.round(wav.length / 1024)} KB)`);
           return {
-            audioBase64: pcm16ToWavBase64(part.inlineData.data, 24000),
+            audioBase64: wav,
             audioMimeType: 'audio/wav',
           };
         }
@@ -93,6 +102,7 @@ async function synthesizeAudio(
         };
       }
     }
+    console.warn('[Gemini TTS] Response contained no inline audio data');
   } catch (err) {
     console.warn('[Gemini TTS] Falling back to browser speech:', (err as Error).message);
   }
@@ -123,10 +133,10 @@ export async function generateCommentary(params: {
 
       const prompt = `You are the live announcer for "Meetup GP", a Singapore meetup punctuality race heading to ${room.destination.name} (${room.destination.area}).
 ${styleGuide}
-Keep it strictly 1 to 2 punchy sentences (max 32 words). No hashtags or emojis.
+Keep it strictly ONE punchy sentence (max 16 words) for instant voice playback. No hashtags or emojis.
 Event: ${eventType}
 Highlighted racer: ${highlightPlayerName ?? leader?.name ?? 'Squad'}
-Current 1st place: ${leader ? `${leader.name} (${leader.progressPct}%, from ${leader.startAreaName})` : 'None'}
+Current 1st place: ${leader ? `${leader.name} (${leader.progressPct}%)` : 'None'}
 Current last place: ${last ? `${last.name} (${last.progressPct}%, ${last.statusBadge})` : 'None'}
 Extra context: ${extraContext ?? 'None'}`;
 
@@ -134,8 +144,7 @@ Extra context: ${extraContext ?? 'None'}`;
         model: TEXT_MODEL,
         contents: prompt,
         config: {
-          maxOutputTokens: 90,
-          thinkingConfig: { thinkingBudget: 0 },
+          maxOutputTokens: 50,
         },
       });
 
@@ -206,7 +215,7 @@ Respond ONLY in valid JSON with this exact schema:
       }
 
       const resp = await ai.models.generateContent({
-        model: TEXT_MODEL,
+        model: audioBase64 ? AUDIO_INPUT_MODEL : TEXT_MODEL,
         contents: [{ parts }],
         config: {
           responseMimeType: 'application/json',
@@ -289,7 +298,6 @@ Respond ONLY in valid JSON:
         contents: prompt,
         config: {
           responseMimeType: 'application/json',
-          thinkingConfig: { thinkingBudget: 0 },
         },
       });
 
