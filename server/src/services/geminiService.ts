@@ -121,7 +121,7 @@ export async function generateCommentary(params: {
           ? 'Use energetic, lighthearted Singaporean race-announcer banter (light Singlish like "wah", "chiong", "steady", "alamak", friendly and PG-13).'
           : 'Use high-energy arcade kart racing announcer banter (like Mario Kart / F1 commentary, friendly and PG-13).';
 
-      const prompt = `You are the live announcer for "Chiong Kart SG", a Singapore meetup punctuality race heading to ${room.destination.name} (${room.destination.area}).
+      const prompt = `You are the live announcer for "Meetup GP", a Singapore meetup punctuality race heading to ${room.destination.name} (${room.destination.area}).
 ${styleGuide}
 Keep it strictly 1 to 2 punchy sentences (max 32 words). No hashtags or emojis.
 Event: ${eventType}
@@ -174,7 +174,7 @@ export async function judgeVoiceExcuse(params: {
 
   if (ai) {
     try {
-      const instruction = `You are the funny Singaporean Race Steward for "Chiong Kart SG" heading to ${room.destination.name}.
+      const instruction = `You are the funny Singaporean Race Steward for "Meetup GP" heading to ${room.destination.name}.
 Listen to or read ${playerName}'s lateness excuse.
 Respond ONLY in valid JSON with this exact schema:
 {

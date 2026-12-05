@@ -11,9 +11,9 @@ interface Props {
 }
 
 const QUICK_EXCUSES = [
-  'NSL MRT train delayed at Bishan!',
-  'Stuck in heavy PIE traffic jam!',
-  'Sudden Singapore downpour, waiting for shelter!',
+  'NSL MRT delayed at Bishan',
+  'PIE traffic jam',
+  'Heavy rain at Tampines',
 ];
 
 export const ExcuseRecorder: React.FC<Props> = ({
@@ -96,78 +96,82 @@ export const ExcuseRecorder: React.FC<Props> = ({
       recorder.start();
       setRecording(true);
     } catch {
-      setError('Mic unavailable — type or tap a quick excuse below!');
+      setError('Mic unavailable — type or tap a quick excuse below.');
     }
   }
 
   return (
-    <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-3 space-y-2.5">
-      <div className="flex items-center justify-between">
-        <span className="font-arcade font-bold text-xs uppercase tracking-wider text-rose-300">
-          Running Late? Plead to Gemini Steward
-        </span>
-        <span className="text-[10px] text-slate-400">Win +6 Mercy Shield</span>
-      </div>
-
-      <div className="flex items-center gap-2">
-        <button
-          onClick={toggleRecording}
-          disabled={submitting}
-          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl font-arcade font-bold text-xs shrink-0 cursor-pointer transition ${
-            recording
-              ? 'bg-rose-500 text-white animate-pulse'
-              : 'bg-indigo-600 hover:bg-indigo-500 text-white'
-          }`}
-        >
-          {recording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-          {recording ? 'STOP' : 'VOICE'}
-        </button>
-
+    <div className="rounded-2xl bg-[#181A1E] border border-[#2C3038] p-3 space-y-2.5">
+      {/* Stitch-style Pill Mic Bar */}
+      <div className="rounded-full bg-[#22252B] border border-[#323640] pl-3.5 pr-1.5 py-1.5 flex items-center gap-2">
         <input
           type="text"
           value={textExcuse}
           onChange={(e) => setTextExcuse(e.target.value)}
-          placeholder="Or type your excuse..."
-          className="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && textExcuse.trim() && !submitting) {
+              void sendExcuse({ textExcuse });
+            }
+          }}
+          placeholder="Plead your excuse to the Steward..."
+          className="flex-1 min-w-0 bg-transparent text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
         />
 
-        <button
-          disabled={submitting || !textExcuse.trim()}
-          onClick={() => void sendExcuse({ textExcuse })}
-          className="p-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 cursor-pointer"
-        >
-          <Send className="w-4 h-4" />
-        </button>
+        {textExcuse.trim() ? (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void sendExcuse({ textExcuse })}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-zinc-100 hover:bg-white text-[#111214] text-xs font-medium cursor-pointer transition-colors"
+          >
+            <Send className="w-3 h-3" /> Send
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleRecording}
+            disabled={submitting}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 cursor-pointer transition-colors ${
+              recording
+                ? 'bg-[#D93829] text-white'
+                : 'bg-zinc-100 hover:bg-white text-[#111214]'
+            }`}
+          >
+            {recording ? <Square className="w-3 h-3 fill-current" /> : <Mic className="w-3.5 h-3.5" />}
+            {recording ? 'Stop' : 'Judge'}
+          </button>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-1.5">
         {QUICK_EXCUSES.map((q) => (
           <button
             key={q}
+            type="button"
             disabled={submitting}
             onClick={() => void sendExcuse({ textExcuse: q })}
-            className="text-[10px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+            className="text-[11px] px-2.5 py-1 rounded-full bg-[#22252B] hover:bg-[#2B2F37] border border-[#2F333C] text-zinc-400 hover:text-zinc-200 cursor-pointer transition-colors"
           >
-            "{q}"
+            {q}
           </button>
         ))}
       </div>
 
-      {error && <p className="text-[11px] text-rose-400">{error}</p>}
+      {error && <p className="text-[11px] text-[#E06C65]">{error}</p>}
 
       {latestExcuse && (
-        <div className="rounded-xl bg-slate-950/80 border border-slate-800 p-2 text-xs">
-          <div className="flex items-center justify-between text-[10px] mb-1">
-            <span className="font-semibold text-amber-300">
-              Steward Verdict ({latestExcuse.rating}/10)
+        <div className="rounded-xl bg-[#131519] border border-[#282B33] p-2.5 text-xs">
+          <div className="flex items-center justify-between text-[11px] mb-1">
+            <span className="font-medium text-[#D4A039]">
+              Steward Verdict · {latestExcuse.rating}/10
             </span>
             {latestExcuse.mercyGranted && (
-              <span className="inline-flex items-center gap-0.5 text-emerald-400 font-bold">
-                <ShieldCheck className="w-3 h-3" /> Mercy Shield Granted!
+              <span className="inline-flex items-center gap-1 text-[#4BCE97] font-medium">
+                <ShieldCheck className="w-3.5 h-3.5" /> +6 Mercy Shield
               </span>
             )}
           </div>
-          <p className="text-slate-200">{latestExcuse.verdict}</p>
+          <p className="text-zinc-300 leading-relaxed">{latestExcuse.verdict}</p>
         </div>
       )}
     </div>

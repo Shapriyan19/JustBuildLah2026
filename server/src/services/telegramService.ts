@@ -106,7 +106,7 @@ export async function handleTelegramWebhook(
     const launchUrl = `${APP_BASE_URL}/?room=${room.code}`;
     await telegramApi('sendMessage', {
       chat_id: msg.chat.id,
-      text: `🏎️ <b>Chiong Kart SG — Race Created!</b>\n\n🏁 Destination: <b>${room.destination.name}</b>\n🔑 Room Code: <code>${room.code}</code>\n\nTap below to pick your SG kart, or share your Live Location in this chat!`,
+      text: `🏎️ <b>Meetup GP — Race Created!</b>\n\n🏁 Destination: <b>${room.destination.name}</b>\n🔑 Room Code: <code>${room.code}</code>\n\nTap below to pick your SG kart, or share your Live Location in this chat!`,
       parse_mode: 'HTML',
       reply_markup: {
         inline_keyboard: [

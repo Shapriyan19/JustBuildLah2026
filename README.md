@@ -1,8 +1,8 @@
-# Chiong Kart SG 🏁
+# Meetup GP 🏁
 
 **A Singapore Arcade Karting Meetup Race** — built with **Google Gemini**, **MapLibre 3D**, **Telegram Mini Apps**, and **Google Cloud Run**.
 
-Friends showing up late ruins group plans. **Chiong Kart SG** turns every Singapore meetup into a fair, live 3D arcade kart race heading toward a shared SG destination (Marina Bay Sands, Bugis Junction, Orchard ION, Jewel Changi, VivoCity, NUS UTown):
+Friends showing up late ruins group plans. **Meetup GP** turns every Singapore meetup into a fair, live 3D arcade kart race heading toward a shared SG destination (Marina Bay Sands, Bugis Junction, Orchard ION, Jewel Changi, VivoCity, NUS UTown):
 
 - **Fairness Engine:** Friends living further away (e.g., Woodlands or Jurong East) aren't penalized against friends living nearby (e.g., Tiong Bahru). Rankings are based on **personalized "Leave By" times, journey progress %, and on-time ETA adherence**.
 - **3D Singapore Arcade Map:** Tilted 3D MapLibre GL map of Singapore with glowing route lines, checkered finish line, and original copyright-safe Singapore kart sprites (MRT Turbo Express, SBS Double-Decker, Comfort Taxi, Merlion Hydro Kart, Kopi-O Cruiser).
@@ -46,7 +46,7 @@ Friends showing up late ruins group plans. **Chiong Kart SG** turns every Singap
 ## Deploy to Google Cloud Run
 
 ```bash
-gcloud run deploy chiong-kart-sg \
+gcloud run deploy meetup-gp \
   --source . \
   --region asia-southeast1 \
   --allow-unauthenticated \

@@ -422,73 +422,73 @@ export const SingaporeArcadeMap: React.FC<Props> = ({
   };
 
   return (
-    <div className="relative w-full h-full min-h-[360px] rounded-2xl overflow-hidden border-2 border-slate-700/80 shadow-2xl bg-slate-900">
+    <div className="relative w-full h-full min-h-[360px] rounded-2xl overflow-hidden border border-[#2C3038] shadow-xl bg-[#14161A]">
       <div ref={containerRef} className="w-full h-full" />
 
-      {/* Arcade Map Controls */}
-      <div className="absolute top-3 left-3 flex flex-wrap gap-2 z-10">
-        <div className="flex rounded-xl bg-slate-950/90 border border-slate-700 p-0.5 backdrop-blur-md shadow-lg">
+      {/* Natural Matte Map Controls */}
+      <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10">
+        <div className="flex rounded-full bg-[#14161A]/90 border border-[#323640] p-0.5 backdrop-blur-md shadow-md">
           <button
             type="button"
             onClick={() => setMapTheme('night')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-arcade font-bold cursor-pointer transition ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
               mapTheme === 'night'
-                ? 'bg-indigo-500 text-white shadow'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-zinc-100 text-[#111214]'
+                : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
-            <Moon className="w-3.5 h-3.5" />
-            NIGHT GP
+            <Moon className="w-3 h-3" />
+            Night GP
           </button>
           <button
             type="button"
             onClick={() => setMapTheme('sunny')}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-arcade font-bold cursor-pointer transition ${
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
               mapTheme === 'sunny'
-                ? 'bg-amber-400 text-slate-950 shadow'
-                : 'text-slate-400 hover:text-white'
+                ? 'bg-zinc-100 text-[#111214]'
+                : 'text-zinc-400 hover:text-zinc-100'
             }`}
           >
-            <Sun className="w-3.5 h-3.5" />
-            SUNNY KART
+            <Sun className="w-3 h-3" />
+            Sunny
           </button>
         </div>
 
         <button
           onClick={toggleCamera}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-cyan-400/50 text-cyan-300 text-xs font-arcade font-bold backdrop-blur-md shadow-lg cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#14161A]/90 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer transition-colors"
         >
-          {cameraMode === '3d' ? <Compass className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-          {cameraMode === '3d' ? 'SG OVERVIEW' : '3D KART CAM'}
+          {cameraMode === '3d' ? <Compass className="w-3 h-3 text-zinc-400" /> : <Eye className="w-3 h-3 text-zinc-400" />}
+          {cameraMode === '3d' ? 'Overview' : '3D Cam'}
         </button>
 
         <button
           onClick={focusFinish}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-amber-400/50 text-amber-300 text-xs font-arcade font-bold backdrop-blur-md shadow-lg cursor-pointer"
+          className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#14161A]/90 hover:bg-[#1E2128] border border-[#323640] text-zinc-200 text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer transition-colors"
         >
-          <Flag className="w-3.5 h-3.5" />
-          FINISH LINE
+          <Flag className="w-3 h-3 text-[#D4A039]" />
+          Finish
         </button>
 
         <button
           onClick={() => setShowTransit(!showTransit)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-arcade font-bold backdrop-blur-md shadow-lg cursor-pointer border ${
+          className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium backdrop-blur-md shadow-md cursor-pointer border transition-colors ${
             showTransit
-              ? 'bg-emerald-950/85 border-emerald-400/60 text-emerald-300'
-              : 'bg-slate-950/85 border-slate-700 text-slate-400'
+              ? 'bg-[#162B22]/90 border-[#2B5944] text-[#4BCE97]'
+              : 'bg-[#14161A]/90 border-[#323640] text-zinc-400'
           }`}
         >
-          <Train className="w-3.5 h-3.5" />
-          MRT & BUS STOPS: {showTransit ? 'ON' : 'OFF'}
+          <Train className="w-3 h-3" />
+          MRT/Bus {showTransit ? 'On' : 'Off'}
         </button>
       </div>
 
-      {/* Transport Legend */}
-      <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/85 border border-slate-700/80 text-[10px] font-arcade text-slate-200 pointer-events-none">
-        <span className="text-emerald-400">🚆 MRT</span>
-        <span className="text-rose-400">🚌 BUS</span>
-        <span className="text-sky-400">🚕 CAB</span>
-        <span className="text-amber-300">🚶 WALK</span>
+      {/* Subtle Transport Legend */}
+      <div className="absolute bottom-3 left-3 flex flex-wrap items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#14161A]/85 border border-[#2C3038] text-[10px] font-medium text-zinc-300 backdrop-blur-md pointer-events-none">
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#00E5A0]" />MRT</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#FF3D5A]" />Bus</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#00B2FF]" />Cab</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#FFD23F]" />Walk</span>
       </div>
     </div>
   );

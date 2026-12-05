@@ -9,7 +9,7 @@ export interface SelectedPlace {
 }
 
 interface Props {
-  label: string;
+  label?: string;
   placeholder: string;
   value: SelectedPlace;
   onChange: (place: SelectedPlace) => void;
@@ -23,7 +23,6 @@ export const LocationSearchInput: React.FC<Props> = ({
   value,
   onChange,
   allowGps = false,
-  accent = 'cyan',
 }) => {
   const [query, setQuery] = useState(value.name);
   const [results, setResults] = useState<SGSearchResult[]>([]);
@@ -32,12 +31,10 @@ export const LocationSearchInput: React.FC<Props> = ({
   const [gpsLoading, setGpsLoading] = useState(false);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
 
-  // Sync external updates (e.g. clicking a quick destination chip)
   useEffect(() => {
     setQuery(value.name);
   }, [value.name]);
 
-  // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
@@ -48,7 +45,6 @@ export const LocationSearchInput: React.FC<Props> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Debounced OneMap SG search
   useEffect(() => {
     if (!open || query.trim().length < 2) {
       setResults([]);
@@ -91,7 +87,7 @@ export const LocationSearchInput: React.FC<Props> = ({
         const lat = Number(pos.coords.latitude.toFixed(5));
         const lng = Number(pos.coords.longitude.toFixed(5));
         onChange({
-          name: `My House GPS (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
+          name: `Current Location (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
           address: `Live GPS (${lat}, ${lng})`,
           location: { lat, lng },
         });
@@ -105,17 +101,17 @@ export const LocationSearchInput: React.FC<Props> = ({
     );
   }
 
-  const borderFocus = accent === 'amber' ? 'focus:border-amber-400' : 'focus:border-cyan-400';
-
   return (
     <div ref={wrapperRef} className="relative">
-      <label className="block font-arcade text-xs uppercase text-slate-400 mb-1.5">
-        {label}
-      </label>
+      {label && (
+        <label className="block font-arcade text-[11px] uppercase tracking-wider text-zinc-400 mb-1.5">
+          {label}
+        </label>
+      )}
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={query}
@@ -125,10 +121,10 @@ export const LocationSearchInput: React.FC<Props> = ({
               setOpen(true);
             }}
             placeholder={placeholder}
-            className={`w-full rounded-xl bg-slate-950 border border-slate-700 pl-9 pr-8 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none ${borderFocus}`}
+            className="w-full rounded-xl bg-[#22252B] border border-[#323640] pl-9 pr-8 py-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400 transition-colors"
           />
           {loading && (
-            <Loader2 className="w-3.5 h-3.5 text-cyan-400 animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+            <Loader2 className="w-3.5 h-3.5 text-zinc-400 animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
           )}
         </div>
 
@@ -136,13 +132,13 @@ export const LocationSearchInput: React.FC<Props> = ({
           <button
             type="button"
             onClick={handleUseGps}
-            title="Use my current house GPS"
-            className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-arcade font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+            title="Use current GPS"
+            className="px-3 py-2.5 rounded-xl bg-[#22252B] hover:bg-[#2B2F37] border border-[#323640] text-zinc-200 text-xs font-medium flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
           >
             {gpsLoading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <Crosshair className="w-3.5 h-3.5" />
+              <Crosshair className="w-3.5 h-3.5 text-[#4BCE97]" />
             )}
             GPS
           </button>
@@ -150,41 +146,39 @@ export const LocationSearchInput: React.FC<Props> = ({
       </div>
 
       {value.address && (
-        <p className="mt-1 text-[10px] text-slate-400 truncate">
-          📍 {value.address} ({value.location.lat.toFixed(4)}, {value.location.lng.toFixed(4)})
-        </p>
+        <p className="mt-1 text-[11px] text-zinc-500 truncate">{value.address}</p>
       )}
 
       {open && results.length > 0 && (
-        <div className="absolute z-30 mt-1 w-full rounded-xl bg-slate-900 border border-slate-700 shadow-2xl max-h-60 overflow-y-auto divide-y divide-slate-800/80">
+        <div className="absolute z-30 mt-1.5 w-full rounded-xl bg-[#1C1E23] border border-[#323640] shadow-2xl max-h-60 overflow-y-auto divide-y divide-[#282B33]">
           {results.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => handleSelect(item)}
-              className="w-full text-left px-3 py-2 hover:bg-slate-800 flex items-start gap-2.5 cursor-pointer transition"
+              className="w-full text-left px-3 py-2.5 hover:bg-[#262931] flex items-start gap-2.5 cursor-pointer transition-colors"
             >
               <span className="mt-0.5 shrink-0">
                 {item.category === 'mrt' ? (
-                  <Train className="w-4 h-4 text-emerald-400" />
+                  <Train className="w-4 h-4 text-[#4BCE97]" />
                 ) : item.category === 'bus_stop' ? (
-                  <Bus className="w-4 h-4 text-rose-400" />
+                  <Bus className="w-4 h-4 text-[#E06C65]" />
                 ) : item.category === 'landmark' ? (
-                  <MapPin className="w-4 h-4 text-amber-400" />
+                  <MapPin className="w-4 h-4 text-[#D4A039]" />
                 ) : (
-                  <Home className="w-4 h-4 text-cyan-400" />
+                  <Home className="w-4 h-4 text-zinc-400" />
                 )}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-xs font-semibold text-white truncate">
+                <span className="block text-xs font-medium text-zinc-100 truncate">
                   {item.name}
                   {item.postalCode && (
-                    <span className="ml-1.5 text-[10px] font-arcade text-amber-300">
+                    <span className="ml-1.5 text-[10px] font-mono-num text-zinc-400">
                       S({item.postalCode})
                     </span>
                   )}
                 </span>
-                <span className="block text-[10px] text-slate-400 truncate">{item.address}</span>
+                <span className="block text-[11px] text-zinc-500 truncate">{item.address}</span>
               </span>
             </button>
           ))}

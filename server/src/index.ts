@@ -70,7 +70,7 @@ function broadcastRoom(room: RaceRoom): void {
 app.get('/api/health', (_req, res) => {
   res.json({
     ok: true,
-    service: 'chiong-kart-sg',
+    service: 'meetup-gp',
     geminiEnabled: isGeminiEnabled(),
     telegramEnabled: isTelegramEnabled(),
     timestamp: new Date().toISOString(),
@@ -469,13 +469,13 @@ app.get('/{*splat}', (req, res, next) => {
   }
   res.sendFile(path.join(clientDistPath, 'index.html'), (err) => {
     if (err) {
-      res.status(200).send('Chiong Kart SG API is running. Build client/dist to serve the UI.');
+      res.status(200).send('Meetup GP API is running. Build client/dist to serve the UI.');
     }
   });
 });
 
 server.listen(PORT, () => {
-  console.log(`🏁 Chiong Kart SG server listening on http://localhost:${PORT}`);
+  console.log(`🏁 Meetup GP server listening on http://localhost:${PORT}`);
   console.log(`   Gemini AI: ${isGeminiEnabled() ? 'ENABLED' : 'FALLBACK MODE (set GEMINI_API_KEY)'}`);
   console.log(`   Telegram Bot: ${isTelegramEnabled() ? 'ENABLED' : 'OPTIONAL (set TELEGRAM_BOT_TOKEN)'}`);
 });

@@ -1,31 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, Play, ShieldCheck, Timer, Trophy } from 'lucide-react';
+import { Play, ShieldCheck, Timer } from 'lucide-react';
 import type { Player, TransportMode } from '../types';
-import { KartSprite, KART_COLORS } from './KartSprites';
+import { KartSprite } from './KartSprites';
 
 interface Props {
   players: Player[];
   currentPlayerId?: string;
+  targetArrivalMs?: number;
   onStartIndividualEarly?: (playerId: string) => void;
 }
 
-const MODE_BADGE: Record<TransportMode, { emoji: string; label: string; cls: string }> = {
-  mrt: { emoji: '🚆', label: 'MRT', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
-  bus: { emoji: '🚌', label: 'Bus', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
-  cab: { emoji: '🚕', label: 'Cab', cls: 'bg-sky-500/20 text-sky-300 border-sky-500/40' },
-  walk: { emoji: '🚶', label: 'Walk', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' },
+const MODE_LABEL: Record<TransportMode, string> = {
+  mrt: 'MRT',
+  bus: 'Bus',
+  cab: 'Cab',
+  walk: 'Walk',
 };
 
-function formatTimeShort(ms: number): string {
+function formatTimeHHMM(ms: number): string {
   return new Date(ms).toLocaleTimeString('en-SG', {
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
+    hour12: false,
   });
 }
 
 function formatCountdown(msRemaining: number): string {
-  if (msRemaining <= 0) return 'NOW!';
+  if (msRemaining <= 0) return 'NOW';
   const totalSec = Math.ceil(msRemaining / 1000);
   const mins = Math.floor(totalSec / 60);
   const secs = totalSec % 60;
@@ -39,6 +40,7 @@ function formatCountdown(msRemaining: number): string {
 export const RaceHUD: React.FC<Props> = ({
   players,
   currentPlayerId,
+  targetArrivalMs,
   onStartIndividualEarly,
 }) => {
   const [nowMs, setNowMs] = useState(Date.now());
@@ -49,145 +51,143 @@ export const RaceHUD: React.FC<Props> = ({
   }, []);
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between px-1">
-        <h3 className="font-arcade font-bold text-xs uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-          <Trophy className="w-3.5 h-3.5" />
-          Fairness Standings & Individual Start Times
+    <div className="rounded-2xl bg-[#181A1E] border border-[#2C3038] p-3.5 space-y-3">
+      {/* Stitch Editorial Standings Header */}
+      <div className="flex items-center justify-between">
+        <h3 className="font-arcade font-bold text-base text-zinc-100">
+          Fairness Standings
         </h3>
-        <span className="text-[11px] text-slate-400">{players.length} racers</span>
+        {targetArrivalMs && (
+          <span className="font-mono-num text-[11px] font-semibold text-[#4BCE97]">
+            GOAL {formatTimeHHMM(targetArrivalMs)}
+          </span>
+        )}
       </div>
 
-      <div className="space-y-2 max-h-[310px] overflow-y-auto pr-1">
+      {/* Borderless Editorial Standings Rows */}
+      <div className="space-y-1.5 max-h-[320px] overflow-y-auto pr-0.5">
         {players.map((player) => {
           const isMe = player.id === currentPlayerId;
-          const palette = KART_COLORS[player.kart];
-          const isLast = players.length > 1 && player.rank === players.length;
           const isWaiting = player.playerState === 'waiting_to_leave';
+          const isLate = !isWaiting && !player.finishedAtMs && player.minutesDelta < 0;
           const msToStart = player.leaveByMs - nowMs;
+          const projectedEtaMs = nowMs + player.etaMinutes * 60_000;
+
+          const rankColor =
+            isWaiting
+              ? 'text-zinc-500'
+              : player.rank === 1
+                ? 'text-[#D4A039]'
+                : player.rank === 2
+                  ? 'text-[#A1A7B3]'
+                  : player.rank === 3
+                    ? 'text-[#B87344]'
+                    : 'text-[#E06C65]';
 
           return (
             <div
               key={player.id}
-              className={`rounded-xl p-2.5 border transition-all ${
-                isMe
-                  ? 'bg-slate-800/95 border-cyan-400/70 shadow-[0_0_16px_rgba(34,211,238,0.18)]'
-                  : isWaiting
-                    ? 'bg-indigo-950/30 border-indigo-500/40'
-                    : isLast
-                      ? 'bg-rose-950/35 border-rose-500/40'
-                      : 'bg-slate-900/90 border-slate-800'
+              className={`rounded-xl px-3 py-2.5 transition-colors border ${
+                isLate
+                  ? 'bg-[#261818] border-[#4A2525]'
+                  : isMe
+                    ? 'bg-[#20232A] border-[#3B404B]'
+                    : 'bg-[#14161A] border-transparent hover:border-[#282B33]'
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <div
-                  className={`w-7 h-7 rounded-lg font-arcade font-bold text-xs flex items-center justify-center shrink-0 ${
-                    isWaiting
-                      ? 'bg-indigo-500/30 text-indigo-200 border border-indigo-400/50'
-                      : player.rank === 1
-                        ? 'bg-amber-400 text-slate-950'
-                        : player.rank === 2
-                          ? 'bg-slate-200 text-slate-950'
-                          : player.rank === 3
-                            ? 'bg-orange-400 text-slate-950'
-                            : 'bg-slate-800 text-slate-300'
-                  }`}
-                >
-                  {isWaiting ? '⏱' : `#${player.rank}`}
-                </div>
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className={`font-arcade font-bold text-sm w-4 text-center font-mono-num shrink-0 ${rankColor}`}>
+                    {isWaiting ? '·' : player.rank}
+                  </span>
 
-                <KartSprite
-                  kart={player.kart}
-                  avatar={player.avatar ?? 'cap'}
-                  isRacing={player.playerState === 'racing'}
-                  size={40}
-                  className="shrink-0"
-                />
+                  <div className="shrink-0">
+                    <KartSprite
+                      kart={player.kart}
+                      avatar={player.avatar ?? 'cap'}
+                      isRacing={player.playerState === 'racing'}
+                      size={40}
+                    />
+                  </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-semibold text-sm truncate">
-                      {player.name}
-                      {isMe && <span className="ml-1 text-[10px] text-cyan-300">(You)</span>}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded border text-[10px] font-arcade font-bold ${MODE_BADGE[player.transportMode ?? 'mrt'].cls}`}
-                    >
-                      {MODE_BADGE[player.transportMode ?? 'mrt'].emoji}{' '}
-                      {MODE_BADGE[player.transportMode ?? 'mrt'].label}
-                    </span>
-                    {player.mercyShield && (
-                      <span
-                        title="Gemini Excuse Mercy Shield (+6)"
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]"
-                      >
-                        <ShieldCheck className="w-3 h-3" /> Shield
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium text-sm text-zinc-100 truncate">
+                        {player.name}
+                        {isMe && <span className="ml-1 text-xs text-zinc-400">(You)</span>}
                       </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 truncate">
-                    <span className="truncate">🏠 {player.startAreaName}</span>
-                    <span>•</span>
-                    <span className="text-amber-300/90 truncate">
-                      {isWaiting ? `Leaves in ${formatCountdown(msToStart)}` : player.statusBadge}
-                    </span>
+                      {player.mercyShield && (
+                        <span
+                          title="Mercy Shield (+6)"
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#162B22] text-[#4BCE97] text-[10px] font-medium"
+                        >
+                          <ShieldCheck className="w-3 h-3" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-zinc-400 truncate">
+                      {MODE_LABEL[player.transportMode ?? 'mrt']} ·{' '}
+                      {isWaiting ? `Leaves ${formatTimeHHMM(player.leaveByMs)}` : player.statusBadge}
+                    </p>
                   </div>
                 </div>
 
+                {/* Right Telemetry Column (Tabular Numerals) */}
                 <div className="text-right shrink-0">
                   {isWaiting ? (
                     <div className="flex flex-col items-end">
-                      <span className="font-arcade font-bold text-xs text-indigo-300 flex items-center gap-1">
-                        <Timer className="w-3 h-3" /> {formatCountdown(msToStart)}
+                      <span className="font-mono-num text-xs font-semibold text-zinc-300 flex items-center gap-1">
+                        <Timer className="w-3 h-3 text-zinc-400" />
+                        {formatCountdown(msToStart)}
                       </span>
                       {isMe && onStartIndividualEarly && (
                         <button
+                          type="button"
                           onClick={() => onStartIndividualEarly(player.id)}
-                          className="mt-1 px-2 py-0.5 rounded bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-arcade font-bold text-[10px] flex items-center gap-0.5 cursor-pointer"
+                          className="mt-1 px-2 py-0.5 rounded-md bg-zinc-100 hover:bg-white text-[#111214] font-medium text-[10px] flex items-center gap-1 cursor-pointer transition-colors"
                         >
-                          <Play className="w-2.5 h-2.5 fill-current" /> LEAVE NOW
+                          <Play className="w-2.5 h-2.5 fill-current" /> Leave Now
                         </button>
                       )}
                     </div>
                   ) : (
                     <>
-                      <div className="font-arcade font-bold text-sm text-white">
-                        {player.progressPct}%
+                      <div className="font-mono-num text-sm font-semibold text-zinc-100">
+                        {player.finishedAtMs ? 'DONE' : formatTimeHHMM(projectedEtaMs)}
                       </div>
                       <div
-                        className={`text-[10px] font-medium flex items-center justify-end gap-0.5 ${
-                          player.minutesDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                        className={`font-arcade text-[10px] font-semibold uppercase tracking-wide ${
+                          player.minutesDelta >= 0 ? 'text-[#4BCE97]' : 'text-[#E06C65]'
                         }`}
                       >
-                        <Clock className="w-2.5 h-2.5" />
                         {player.finishedAtMs
-                          ? 'DONE'
+                          ? `${player.progressPct}%`
                           : player.minutesDelta >= 0
-                            ? `+${player.minutesDelta}m early`
-                            : `${Math.abs(player.minutesDelta)}m late`}
+                            ? `-${player.minutesDelta}m early`
+                            : `+${Math.abs(player.minutesDelta)}m late`}
                       </div>
                     </>
                   )}
                 </div>
               </div>
 
-              {/* Progress Bar */}
-              <div className="mt-2 h-2 rounded-full bg-slate-950 overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${isWaiting ? 3 : Math.max(4, player.progressPct)}%`,
-                    backgroundColor: isWaiting ? '#6366f1' : palette.primary,
-                  }}
-                />
-              </div>
-
-              <div className="mt-1 flex items-center justify-between text-[10px] text-slate-400">
-                <span>
-                  Start time: <strong className="text-slate-200">{formatTimeShort(player.leaveByMs)}</strong>
-                </span>
-                <span>
-                  {player.remainingDistanceKm} km left • ETA {player.etaMinutes}m
+              {/* Clean slim progress track */}
+              <div className="mt-2 flex items-center gap-2">
+                <div className="flex-1 h-1.5 rounded-full bg-[#24272F] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${isWaiting ? 2 : Math.max(4, player.progressPct)}%`,
+                      backgroundColor: isWaiting
+                        ? '#52525B'
+                        : isLate
+                          ? '#D93829'
+                          : '#4BCE97',
+                    }}
+                  />
+                </div>
+                <span className="font-mono-num text-[10px] text-zinc-500 w-8 text-right">
+                  {player.progressPct}%
                 </span>
               </div>
             </div>

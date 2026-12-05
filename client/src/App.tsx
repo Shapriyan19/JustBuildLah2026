@@ -1,20 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import {
+  AlarmClock,
   Bell,
   Bot,
+  Bus,
+  Car,
   Check,
-  Clock,
   Copy,
   Crosshair,
   Flag,
+  Footprints,
   Home,
   Navigation,
   Play,
-  Sparkles,
+  Train,
   Users,
   X,
-  Zap,
 } from 'lucide-react';
 import { CommentaryFeed } from './components/CommentaryFeed';
 import { CountdownOverlay } from './components/CountdownOverlay';
@@ -79,9 +81,20 @@ function playDepartureAlertChime() {
       osc.stop(start + 0.22);
     });
   } catch {
-    // AudioContext may require user interaction
+    // Ignore autoplay restriction
   }
 }
+
+const TRANSPORT_UI: Array<{
+  id: TransportMode;
+  label: string;
+  Icon: React.FC<{ className?: string }>;
+}> = [
+  { id: 'mrt', label: 'MRT', Icon: Train },
+  { id: 'bus', label: 'Bus', Icon: Bus },
+  { id: 'cab', label: 'Cab', Icon: Car },
+  { id: 'walk', label: 'Walk', Icon: Footprints },
+];
 
 export function App() {
   const [presets, setPresets] = useState<PresetsResponse | null>(null);
@@ -153,7 +166,7 @@ export function App() {
     void fetch('/api/presets')
       .then((r) => r.json())
       .then((data: PresetsResponse) => setPresets(data))
-      .catch(() => setError('Could not connect to Chiong Kart SG server.'));
+      .catch(() => setError('Could not connect to Meetup GP server.'));
 
     void fetch('/api/leaderboard')
       .then((r) => r.json())
@@ -208,24 +221,22 @@ export function App() {
       }
     });
 
-    // Individual Staggered Departure Notification!
+    // Individual Staggered Departure Notification
     socket.on('player:time_to_leave', (notif: DepartureNotification) => {
       setDepartureBanner(notif);
       playDepartureAlertChime();
       triggerHaptic('warning');
 
-      // Native browser notification if permitted
       if (
         typeof window !== 'undefined' &&
         'Notification' in window &&
         Notification.permission === 'granted'
       ) {
-        new Notification(`🏁 Time to Leave, ${notif.playerName}!`, {
+        new Notification(`Time to leave, ${notif.playerName}!`, {
           body: notif.message,
         });
       }
 
-      // If it's MY personal start time, show the personal 3-2-1-CHIONG countdown!
       if (notif.playerId === meIdRef.current) {
         setCountdownTriggersServerStart(false);
         setShowCountdown(true);
@@ -251,7 +262,6 @@ export function App() {
     });
   }, [room?.commentary, muted]);
 
-  // Cleanup GPS watch & audio on unmount
   useEffect(() => {
     return () => {
       if (gpsWatchRef.current !== null) {
@@ -280,7 +290,7 @@ export function App() {
         const lat = Number(pos.coords.latitude.toFixed(5));
         const lng = Number(pos.coords.longitude.toFixed(5));
         setHomePlace({
-          name: `My Current Location (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
+          name: `Current Location (${lat.toFixed(3)}, ${lng.toFixed(3)})`,
           address: `Live GPS (${lat}, ${lng})`,
           location: { lat, lng },
         });
@@ -288,7 +298,7 @@ export function App() {
       },
       () => {
         setGpsLoading(false);
-        setError('Could not read live GPS — switch to "Another Location" to search your house address.');
+        setError('Could not read live GPS — switch to Address to search your house location.');
       },
       { enableHighAccuracy: true, timeout: 6000 }
     );
@@ -471,7 +481,7 @@ export function App() {
       },
       () => {
         setGpsActive(false);
-        setError('Could not read GPS — use Demo Simulation or Telegram Live Location!');
+        setError('Could not read GPS — use Demo Simulation or Telegram Live Location.');
       },
       { enableHighAccuracy: true, maximumAge: 3000 }
     );
@@ -493,78 +503,144 @@ export function App() {
     setMe(null);
   }
 
-  // --- LOBBY SCREEN ---
+  const activeKartMeta = presets?.karts.find((k) => k.id === selectedKart);
+
+  // =========================================================================
+  // SCREEN 1: STITCH-INSPIRED LOBBY & SETUP (NATURAL MATTE MOTORSPORT UI)
+  // =========================================================================
   if (!room) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex flex-col">
-        <div className="h-2.5 bg-checkered" />
-
-        <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-6 space-y-5">
-          {/* Hero Header */}
-          <div className="text-center space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-xs font-arcade font-bold">
-              <Zap className="w-3.5 h-3.5" />
-              SINGAPORE ARCADE MEETUP RACE • BUILT WITH GEMINI
+      <div className="min-h-screen bg-[#111214] text-zinc-100 flex flex-col">
+        <div className="max-w-2xl w-full mx-auto flex-1 flex flex-col px-4 pb-8">
+          {/* Minimal Motorsport Top Bar */}
+          <header className="pt-5 pb-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#181A1E] border border-[#2C3038] flex items-center justify-center">
+                <Flag className="w-4 h-4 text-zinc-200" />
+              </div>
+              <div>
+                <p className="font-arcade text-[11px] font-bold tracking-wider uppercase text-zinc-400">
+                  Singapore Meetup GP
+                </p>
+                <p className="text-xs text-zinc-200">
+                  {isTelegram ? 'Telegram Mini App' : 'Live Qualifying'}
+                </p>
+              </div>
             </div>
-            <h1 className="font-arcade font-bold text-4xl sm:text-5xl tracking-tight bg-gradient-to-r from-amber-300 via-cyan-300 to-emerald-300 bg-clip-text text-transparent">
-              CHIONG KART SG
-            </h1>
-            <p className="text-sm text-slate-400 max-w-md mx-auto">
-              Everyone gets their own fair start time based on their home & transport. When your start time hits, your alert fires and your kart launches!
-            </p>
-            <div className="flex items-center justify-center flex-wrap gap-2 text-[11px]">
-              <span
-                className={`px-2 py-0.5 rounded-full border ${
-                  presets?.geminiEnabled
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                    : 'bg-slate-800 border-slate-700 text-slate-300'
-                }`}
-              >
-                <Sparkles className="w-3 h-3 inline mr-1" />
-                {presets?.geminiEnabled ? 'Gemini AI Live' : 'Gemini Fallback Mode'}
-              </span>
-              {isTelegram && (
-                <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/40 text-sky-300">
-                  Telegram Mini App
-                </span>
-              )}
+
+            <div className="flex items-center gap-2">
               {notifPermission !== 'granted' && (
                 <button
                   type="button"
                   onClick={() => void requestNotifications()}
-                  className="px-2.5 py-0.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/50 text-amber-300 cursor-pointer flex items-center gap-1"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#181A1E] hover:bg-[#22252B] border border-[#2C3038] text-xs font-medium text-zinc-300 cursor-pointer transition-colors"
                 >
-                  <Bell className="w-3 h-3" /> Enable Leave-Time Alerts
+                  <Bell className="w-3.5 h-3.5 text-[#D4A039]" />
+                  Alerts
                 </button>
               )}
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#162B22] border border-[#264D3B] text-[#4BCE97] text-[11px] font-medium">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#4BCE97]" />
+                {presets?.geminiEnabled ? 'Gemini Live' : 'Ready'}
+              </span>
             </div>
-          </div>
+          </header>
 
-          {/* Racer Setup Card */}
-          <div className="rounded-3xl bg-slate-900/90 border border-slate-800 p-5 space-y-5 shadow-2xl">
-            {/* Step 1: Destination & Exact Time to Reach */}
-            <div className="space-y-2.5 pb-4 border-b border-slate-800">
-              <div className="grid sm:grid-cols-12 gap-3">
+          <main className="flex-1 flex flex-col gap-5 mt-1">
+            {/* Editorial Hero Title + Kart Stage + Overlapping Leave-By Telemetry Card */}
+            <section className="flex flex-col items-center text-center">
+              <div className="inline-flex items-center gap-1.5 mb-1">
+                <span className="w-2 h-2 rounded-full bg-[#D93829]" />
+                <span className="font-arcade text-[11px] uppercase tracking-widest text-zinc-400">
+                  Staggered Fairness Start
+                </span>
+              </div>
+              <h1 className="font-arcade font-bold text-3xl sm:text-4xl tracking-tight text-zinc-100">
+                MEETUP GP
+              </h1>
+              <p className="text-xs text-zinc-400 mt-1">
+                {destPlace.name} · Target {reachTimeStr} SGT
+              </p>
+
+              {/* Kart Showcase Stage */}
+              <div className="w-full mt-4">
+                <div className="relative rounded-2xl bg-[#181A1E] border border-[#2C3038] pt-6 pb-14 px-4 flex flex-col items-center overflow-hidden">
+                  <div className="absolute top-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#22252B] border border-[#323640] text-[11px] font-arcade font-semibold text-zinc-200">
+                    {activeKartMeta?.name ?? 'Marina Hydro Kart'}
+                  </div>
+                  <div className="animate-kart">
+                    <KartSprite
+                      kart={selectedKart}
+                      avatar={selectedAvatar}
+                      size={112}
+                      isRacing
+                    />
+                  </div>
+                </div>
+
+                {/* Overlapping Frosted Leave-By Telemetry Card (Stitch Hero Pattern) */}
+                <article className="-mt-9 mx-3 sm:mx-5 relative z-10 rounded-2xl bg-[#20232A]/95 backdrop-blur-md border border-[#323640] p-4 shadow-xl flex items-center justify-between gap-4 text-left">
+                  <div>
+                    <span className="font-arcade text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                      Fairness Leave-By Time
+                    </span>
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <span className="font-mono-num font-bold text-3xl text-zinc-100">
+                        {leaveEstimate
+                          ? leaveEstimate.shouldLeaveNow
+                            ? 'NOW'
+                            : new Date(leaveEstimate.leaveByMs).toLocaleTimeString('en-SG', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: false,
+                              })
+                          : '--:--'}
+                      </span>
+                      <span className="font-arcade text-xs text-zinc-400">SGT</span>
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      {leaveEstimate
+                        ? `${leaveEstimate.estimatedMinutes} min via ${selectedTransport.toUpperCase()} (${leaveEstimate.distanceKm} km) · Auto-starts at leave time`
+                        : 'Calculating fair departure time...'}
+                    </p>
+                  </div>
+                  <div className="w-11 h-11 rounded-xl bg-[#2A2E37] border border-[#3B404B] flex items-center justify-center shrink-0">
+                    <AlarmClock className="w-5 h-5 text-[#4BCE97]" />
+                  </div>
+                </article>
+              </div>
+            </section>
+
+            {/* Pit Stop & Start Grid Card */}
+            <section className="rounded-2xl bg-[#181A1E] border border-[#2C3038] p-4 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-arcade font-bold text-base text-zinc-100">
+                  Pit Stop &amp; Start Grid
+                </h2>
+                <span className="font-arcade text-[11px] uppercase tracking-wider text-[#D4A039]">
+                  Pole Setup
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-8">
                   <LocationSearchInput
-                    label="🏁 1. Destination (Search any SG Mall, Café, MRT, Bus Stop, Postal Code)"
-                    placeholder="Search Marina Bay Sands, Bugis, Jewel, 238801..."
+                    label="Destination"
+                    placeholder="Search any SG mall, café, MRT, or postal code..."
                     value={destPlace}
                     onChange={setDestPlace}
-                    accent="amber"
                   />
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block font-arcade text-xs uppercase text-amber-300 mb-1.5">
-                    <Clock className="w-3.5 h-3.5 inline mr-1" />
+                  <label className="block font-arcade text-[11px] uppercase tracking-wider text-zinc-400 mb-1.5">
                     Time to Reach
                   </label>
                   <input
                     type="time"
                     value={reachTimeStr}
                     onChange={(e) => setReachTimeStr(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-amber-400/60 px-3 py-2.5 text-sm font-arcade font-bold text-white focus:outline-none focus:border-amber-400"
+                    className="w-full rounded-xl bg-[#22252B] border border-[#323640] px-3 py-2.5 text-sm font-mono-num font-semibold text-zinc-100 focus:outline-none focus:border-zinc-400"
                   />
                   <div className="flex gap-1 mt-1.5">
                     {[15, 30, 60].map((m) => (
@@ -572,7 +648,7 @@ export function App() {
                         key={m}
                         type="button"
                         onClick={() => setReachTimeStr(toTimeInputValue(Date.now() + m * 60_000))}
-                        className="flex-1 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-arcade text-slate-300 cursor-pointer"
+                        className="flex-1 py-1 rounded-lg bg-[#22252B] hover:bg-[#2B2F37] border border-[#2F333C] text-[10px] font-mono-num text-zinc-300 cursor-pointer transition-colors"
                       >
                         +{m}m
                       </button>
@@ -581,183 +657,147 @@ export function App() {
                 </div>
               </div>
 
-              {/* Quick SG Destination Chips */}
+              {/* Quick SG Destination Pills */}
               <div className="flex flex-wrap gap-1.5">
-                {(presets?.destinations ?? []).map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() =>
-                      setDestPlace({
-                        name: d.name,
-                        address: `${d.name}, ${d.area}, Singapore`,
-                        location: { lat: d.lat, lng: d.lng },
-                      })
-                    }
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition cursor-pointer ${
-                      destPlace.name === d.name
-                        ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-white'
-                    }`}
-                  >
-                    🏁 {d.name}
-                  </button>
-                ))}
+                {(presets?.destinations ?? []).map((d) => {
+                  const selected = destPlace.name === d.name;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() =>
+                        setDestPlace({
+                          name: d.name,
+                          address: `${d.name}, ${d.area}, Singapore`,
+                          location: { lat: d.lat, lng: d.lng },
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-zinc-100 border-zinc-100 text-[#111214]'
+                          : 'bg-[#22252B] border-[#323640] text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {d.name}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
 
-            {/* Step 2: Racer Name & Start Location (Current Location OR Another Location) */}
-            <div className="space-y-3 pb-4 border-b border-slate-800">
-              <div className="grid sm:grid-cols-12 gap-3 items-end">
-                <div className="sm:col-span-4">
-                  <label className="block font-arcade text-xs uppercase text-slate-400 mb-1.5">
-                    Racer Name
-                  </label>
-                  <input
-                    value={playerName}
-                    onChange={(e) => setPlayerName(e.target.value)}
-                    className="w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 text-sm focus:outline-none focus:border-cyan-400"
-                    placeholder="Your name"
-                  />
+              {/* Start Location + Racer Name */}
+              <div className="pt-3 border-t border-[#262932] space-y-3">
+                <div className="grid sm:grid-cols-12 gap-3 items-end">
+                  <div className="sm:col-span-5">
+                    <label className="block font-arcade text-[11px] uppercase tracking-wider text-zinc-400 mb-1.5">
+                      Driver Name
+                    </label>
+                    <input
+                      value={playerName}
+                      onChange={(e) => setPlayerName(e.target.value)}
+                      className="w-full rounded-xl bg-[#22252B] border border-[#323640] px-3 py-2.5 text-sm text-zinc-100 focus:outline-none focus:border-zinc-400"
+                      placeholder="Your name"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-7 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-arcade text-[11px] uppercase tracking-wider text-zinc-400">
+                        Start Location
+                      </span>
+                      <div className="inline-flex rounded-full bg-[#111214] border border-[#2C3038] p-0.5">
+                        <button
+                          type="button"
+                          onClick={handleSelectCurrentLocation}
+                          className={`px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-colors ${
+                            startLocMode === 'gps'
+                              ? 'bg-zinc-100 text-[#111214]'
+                              : 'text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          <Crosshair className="w-3 h-3" />
+                          {gpsLoading ? 'Locating...' : 'Live GPS'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStartLocMode('other')}
+                          className={`px-3 py-1 rounded-full text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-colors ${
+                            startLocMode === 'other'
+                              ? 'bg-zinc-100 text-[#111214]'
+                              : 'text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          <Home className="w-3 h-3" />
+                          Address
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="sm:col-span-8">
-                  <label className="block font-arcade text-xs uppercase text-slate-400 mb-1.5">
-                    2. Where Are You Starting From?
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
+                {startLocMode === 'other' ? (
+                  <LocationSearchInput
+                    placeholder="Search your house postal code, HDB block, or street..."
+                    value={homePlace}
+                    onChange={setHomePlace}
+                    allowGps
+                  />
+                ) : (
+                  <div className="rounded-xl bg-[#22252B] border border-[#323640] px-3.5 py-2.5 text-xs text-zinc-300 flex items-center justify-between">
+                    <span className="truncate">{homePlace.name}</span>
                     <button
                       type="button"
                       onClick={handleSelectCurrentLocation}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-arcade font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                        startLocMode === 'gps'
-                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-600'
-                      }`}
+                      className="text-zinc-400 hover:text-zinc-100 underline text-[11px] shrink-0 ml-2 cursor-pointer"
                     >
-                      <Crosshair className="w-3.5 h-3.5" />
-                      {gpsLoading ? 'LOCATING...' : 'CURRENT LOCATION'}
+                      Refresh
                     </button>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Transport Mode Selector (Clean 4-Column Tactile Tiles) */}
+            <section className="space-y-2">
+              <h2 className="font-arcade text-[11px] uppercase tracking-wider text-zinc-400 px-1">
+                Transport Mode
+              </h2>
+              <div className="grid grid-cols-4 gap-2">
+                {TRANSPORT_UI.map(({ id, label, Icon }) => {
+                  const active = selectedTransport === id;
+                  return (
                     <button
+                      key={id}
                       type="button"
-                      onClick={() => setStartLocMode('other')}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-arcade font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                        startLocMode === 'other'
-                          ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
-                          : 'bg-slate-950 border-slate-700 text-slate-300 hover:border-slate-600'
+                      aria-pressed={active}
+                      onClick={() => setSelectedTransport(id)}
+                      className={`py-3 px-2 rounded-2xl border flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-zinc-100 border-zinc-100 text-[#111214]'
+                          : 'bg-[#181A1E] border-[#2C3038] text-zinc-300 hover:bg-[#22252B]'
                       }`}
                     >
-                      <Home className="w-3.5 h-3.5" />
-                      ANOTHER LOCATION
+                      <Icon className="w-5 h-5" />
+                      <span className="font-arcade text-xs font-bold">{label}</span>
                     </button>
-                  </div>
-                </div>
+                  );
+                })}
               </div>
+            </section>
 
-              {startLocMode === 'other' ? (
-                <LocationSearchInput
-                  label="🏠 Enter Your House / Starting Address (Postal Code, HDB Blk, Street)"
-                  placeholder="e.g. 520412, Blk 18 Tiong Bahru Rd, NUS..."
-                  value={homePlace}
-                  onChange={setHomePlace}
-                  allowGps
-                  accent="cyan"
-                />
-              ) : (
-                <div className="rounded-xl bg-cyan-950/30 border border-cyan-500/40 px-3.5 py-2.5 text-xs text-cyan-200 flex items-center justify-between">
-                  <span>📍 Starting from: <strong>{homePlace.name}</strong></span>
-                  <button
-                    type="button"
-                    onClick={handleSelectCurrentLocation}
-                    className="underline text-[11px] cursor-pointer"
-                  >
-                    Refresh GPS
-                  </button>
-                </div>
-              )}
-
-              {/* Transport Mode Picker */}
-              <div>
-                <label className="block font-arcade text-xs uppercase text-slate-400 mb-2">
-                  3. Way of Transport (Sets Your Personal Leave-By Time)
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(presets?.transportModes ?? [
-                    { id: 'mrt', label: 'MRT', emoji: '🚆', avgSpeedKmh: 36, color: '#00E5A0', description: 'Rail lines' },
-                    { id: 'bus', label: 'Bus', emoji: '🚌', avgSpeedKmh: 22, color: '#FF3D5A', description: 'Bus routes' },
-                    { id: 'cab', label: 'Cab / Grab', emoji: '🚕', avgSpeedKmh: 44, color: '#00B2FF', description: 'Expressway' },
-                    { id: 'walk', label: 'Walk', emoji: '🚶', avgSpeedKmh: 5, color: '#FFD23F', description: 'Footpaths' },
-                  ]).map((mode) => {
-                    const active = selectedTransport === mode.id;
-                    return (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        onClick={() => setSelectedTransport(mode.id as TransportMode)}
-                        className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
-                          active
-                            ? 'bg-emerald-500/15 border-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
-                            : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-lg">{mode.emoji}</span>
-                          <span className="text-[10px] font-arcade text-slate-400">
-                            ~{mode.avgSpeedKmh} km/h
-                          </span>
-                        </div>
-                        <div className="font-arcade font-bold text-xs text-white mt-1">
-                          {mode.label}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Live Calculated Personal Leave-By Preview */}
-              {leaveEstimate && (
-                <div className="rounded-2xl bg-gradient-to-r from-indigo-950/90 via-slate-900 to-emerald-950/70 border border-indigo-400/50 p-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[10px] font-arcade uppercase text-indigo-300">
-                      Your Calculated Personal Start Time
-                    </div>
-                    <div className="font-arcade font-bold text-lg text-white">
-                      {leaveEstimate.shouldLeaveNow
-                        ? '🚦 LEAVE RIGHT NOW!'
-                        : `⏰ Leave by ${new Date(leaveEstimate.leaveByMs).toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit' })}`}
-                    </div>
-                  </div>
-                  <div className="text-right text-xs text-slate-300">
-                    <div>
-                      <strong>{leaveEstimate.distanceKm} km</strong> • Est.{' '}
-                      <strong>{leaveEstimate.estimatedMinutes} min</strong> travel
-                    </div>
-                    <div className="text-[10px] text-emerald-300">
-                      Auto-notifies & starts your race at start time
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Step 3: Driver Avatar + Arcade Kart/Bike Customizer */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="font-arcade text-xs uppercase text-slate-400">
-                  4. Customize Your Driver Avatar & Racing Kart
-                </label>
-                <div className="flex items-center gap-2 px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800">
-                  <KartSprite kart={selectedKart} avatar={selectedAvatar} size={46} isRacing />
-                  <span className="text-[11px] font-arcade text-amber-300">PREVIEW</span>
-                </div>
+            {/* Driver Avatar & Kart Garage */}
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="font-arcade text-[11px] uppercase tracking-wider text-zinc-400">
+                  Driver &amp; Kart Garage
+                </h2>
+                <span className="text-xs text-zinc-400">Driver: {playerName || 'SG Racer'}</span>
               </div>
 
               {/* Driver Avatar Row */}
               <div className="grid grid-cols-5 gap-2">
                 {(presets?.avatars ?? [
                   { id: 'cap', name: 'Red Cap', tagline: '', primaryColor: '#EF4444', skinTone: '#FDBA74' },
-                  { id: 'visor', name: 'Cyber Visor', tagline: '', primaryColor: '#06B6D4', skinTone: '#FCD34D' },
+                  { id: 'visor', name: 'Visor', tagline: '', primaryColor: '#06B6D4', skinTone: '#FCD34D' },
                   { id: 'shades', name: 'Shades', tagline: '', primaryColor: '#A855F7', skinTone: '#D97706' },
                   { id: 'merlion_hat', name: 'Merlion', tagline: '', primaryColor: '#F59E0B', skinTone: '#FED7AA' },
                   { id: 'helmet', name: 'F1 Pro', tagline: '', primaryColor: '#10B981', skinTone: '#FDBA74' },
@@ -768,14 +808,14 @@ export function App() {
                       key={av.id}
                       type="button"
                       onClick={() => setSelectedAvatar(av.id as AvatarId)}
-                      className={`p-2 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition ${
+                      className={`p-2 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
                         active
-                          ? 'bg-amber-400/15 border-amber-400'
-                          : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+                          ? 'bg-[#22252B] border-zinc-200 text-zinc-100'
+                          : 'bg-[#181A1E] border-[#2C3038] text-zinc-400 hover:bg-[#20232A]'
                       }`}
                     >
-                      <AvatarPortrait avatar={av.id as AvatarId} size={36} />
-                      <span className="font-arcade text-[10px] font-bold truncate w-full text-center">
+                      <AvatarPortrait avatar={av.id as AvatarId} size={34} />
+                      <span className="text-[11px] font-medium truncate w-full text-center">
                         {av.name.split(' ')[0]}
                       </span>
                     </button>
@@ -783,7 +823,7 @@ export function App() {
                 })}
               </div>
 
-              {/* Kart / Bike Chassis Row */}
+              {/* Kart Chassis Row */}
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {(presets?.karts ?? []).map((k) => {
                   const active = selectedKart === k.id;
@@ -792,176 +832,204 @@ export function App() {
                       key={k.id}
                       type="button"
                       onClick={() => setSelectedKart(k.id)}
-                      className={`p-2 rounded-2xl border text-center flex flex-col items-center gap-1 transition cursor-pointer ${
+                      className={`p-2.5 rounded-2xl border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
                         active
-                          ? 'bg-cyan-500/15 border-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.2)]'
-                          : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'
+                          ? 'bg-[#22252B] border-zinc-200 text-zinc-100'
+                          : 'bg-[#181A1E] border-[#2C3038] text-zinc-400 hover:bg-[#20232A]'
                       }`}
                     >
-                      <KartSprite kart={k.id} avatar={selectedAvatar} size={50} isRacing={active} />
-                      <span className="font-arcade font-bold text-[10px] leading-tight">
-                        {k.name}
+                      <KartSprite kart={k.id} avatar={selectedAvatar} size={48} isRacing={active} />
+                      <span className="text-[11px] font-medium leading-tight text-center">
+                        {k.name.replace(' Kart', '')}
                       </span>
                     </button>
                   );
                 })}
               </div>
-            </div>
+            </section>
 
-            {error && <p className="text-xs text-rose-400">{error}</p>}
+            {error && <p className="text-xs text-[#E06C65] px-1">{error}</p>}
 
-            {/* Action Buttons */}
-            <div className="grid sm:grid-cols-2 gap-3 pt-1">
-              <button
-                disabled={busy}
-                onClick={() => void handleCreateAndJoin(true)}
-                className="py-3.5 px-4 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-arcade font-bold text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                INSTANT STAGGERED DEMO
-              </button>
+            {/* Grounded Motorsport Action Dock */}
+            <footer className="space-y-3 pt-1">
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleCreateAndJoin(false)}
+                  className="px-4 py-3.5 rounded-xl bg-[#22252B] hover:bg-[#2B2F37] border border-[#323640] text-zinc-100 text-sm font-medium inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  <Users className="w-4 h-4 text-zinc-300" />
+                  Create Lobby
+                </button>
 
-              <button
-                disabled={busy}
-                onClick={() => void handleCreateAndJoin(false)}
-                className="py-3.5 px-4 rounded-2xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/60 text-cyan-200 font-arcade font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <Users className="w-4 h-4" />
-                CREATE FRIEND LOBBY
-              </button>
-            </div>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleCreateAndJoin(true)}
+                  className="flex-1 px-5 py-3.5 rounded-xl bg-[#D93829] hover:bg-[#C22F21] active:scale-[0.99] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition whitespace-nowrap shadow-md"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Lock In &amp; Start Demo GP
+                </button>
+              </div>
 
-            {/* Join Existing Room */}
-            <div className="pt-3 border-t border-slate-800 flex items-center gap-2">
-              <input
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                placeholder="Have a Room Code? (e.g. X7K9P)"
-                className="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2 text-xs font-arcade uppercase tracking-widest focus:outline-none focus:border-cyan-400"
-              />
-              <button
-                disabled={busy || !joinCode.trim()}
-                onClick={() => void handleJoinExisting()}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 font-arcade font-bold text-xs cursor-pointer"
-              >
-                JOIN
-              </button>
-            </div>
-          </div>
-        </main>
+              {/* Clean Room Code Join Row */}
+              <div className="flex items-center gap-2">
+                <input
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                  placeholder="Join with 5-letter room code..."
+                  className="flex-1 rounded-xl bg-[#181A1E] border border-[#2C3038] px-3.5 py-2.5 text-xs font-mono-num uppercase tracking-wider text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                />
+                <button
+                  type="button"
+                  disabled={busy || !joinCode.trim()}
+                  onClick={() => void handleJoinExisting()}
+                  className="px-4 py-2.5 rounded-xl bg-[#22252B] hover:bg-[#2B2F37] disabled:opacity-40 border border-[#323640] text-zinc-200 text-xs font-medium cursor-pointer transition-colors"
+                >
+                  Join
+                </button>
+              </div>
+            </footer>
+          </main>
+        </div>
       </div>
     );
   }
 
-  // --- ACTIVE RACE / LOBBY MAP SCREEN ---
+  // =========================================================================
+  // SCREEN 2: STITCH-INSPIRED LIVE 3D SINGAPORE RACE HUD (NATURAL MATTE UI)
+  // =========================================================================
+  const myRank = me?.rank ?? 1;
+
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col">
+    <div className="min-h-screen bg-[#111214] text-zinc-100 flex flex-col">
       <CountdownOverlay active={showCountdown} onComplete={handleCountdownComplete} />
 
       {room.status === 'finished' && (
         <PodiumModal room={room} leaderboard={leaderboard} onNewRace={resetToLobby} />
       )}
 
-      {/* Staggered Individual Departure Notification Banner */}
-      {departureBanner && (
-        <div className="bg-gradient-to-r from-emerald-500 via-amber-400 to-orange-500 text-slate-950 px-4 py-2.5 flex items-center justify-between gap-3 shadow-xl z-30">
-          <div className="flex items-center gap-2 text-xs sm:text-sm font-arcade font-bold">
-            <Bell className="w-4 h-4 animate-bounce shrink-0" />
-            <span>🚦 {departureBanner.message}</span>
-          </div>
+      {/* Minimal Atmospheric Race Header */}
+      <header className="border-b border-[#24272F] bg-[#14161A]/95 backdrop-blur-md px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-3">
           <button
-            onClick={() => setDepartureBanner(null)}
-            className="p-1 rounded-lg bg-slate-950/15 hover:bg-slate-950/25 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Top Arcade Header */}
-      <header className="border-b border-slate-800 bg-slate-900/90 backdrop-blur-md px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
+            type="button"
             onClick={resetToLobby}
-            className="font-arcade font-bold text-base text-amber-300 hover:text-amber-200 cursor-pointer"
+            className="px-2.5 py-1 rounded-full bg-[#2B2416] border border-[#59471E] text-[#EBC260] font-arcade text-xs font-bold cursor-pointer"
           >
-            CHIONG KART SG
+            #{myRank} {myRank === 1 ? 'POLE' : 'POS'}
           </button>
-          <span className="text-slate-600">|</span>
-          <span className="text-xs text-slate-300 flex items-center gap-1">
-            <Flag className="w-3.5 h-3.5 text-amber-400" />
-            {room.destination.name}
-          </span>
-          <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[11px] font-arcade font-bold">
-            REACH BY {new Date(room.targetArrivalMs).toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit' })}
-          </span>
+          <div>
+            <h1 className="font-arcade font-bold text-base text-zinc-100 leading-tight">
+              {room.destination.name} GP
+            </h1>
+            <p className="text-[11px] text-zinc-400">
+              Target{' '}
+              {new Date(room.targetArrivalMs).toLocaleTimeString('en-SG', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false,
+              })}{' '}
+              SGT · Room <span className="font-mono-num text-zinc-200">{room.code}</span>
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
           <button
+            type="button"
             onClick={copyInviteLink}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-arcade text-cyan-300 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#22252B] hover:bg-[#2B2F37] border border-[#323640] text-xs font-medium text-zinc-200 cursor-pointer transition-colors"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            ROOM: {room.code}
+            {copied ? <Check className="w-3.5 h-3.5 text-[#4BCE97]" /> : <Copy className="w-3.5 h-3.5 text-zinc-400" />}
+            {copied ? 'Copied' : 'Invite'}
           </button>
 
           <button
+            type="button"
             onClick={toggleLiveGps}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-arcade font-bold cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer border transition-colors ${
               gpsActive
-                ? 'bg-emerald-500/20 border border-emerald-400 text-emerald-300'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                ? 'bg-[#162B22] border-[#2B5944] text-[#4BCE97]'
+                : 'bg-[#22252B] hover:bg-[#2B2F37] border-[#323640] text-zinc-200'
             }`}
           >
             <Navigation className="w-3.5 h-3.5" />
-            {gpsActive ? 'GPS LIVE' : 'SHARE GPS'}
+            {gpsActive ? 'GPS Live' : 'Share GPS'}
           </button>
         </div>
       </header>
 
-      {/* Main Split Layout: 3D Singapore Map + Arcade HUD Sidebar */}
-      <div className="flex-1 grid lg:grid-cols-12 gap-3 p-3 max-w-[1440px] w-full mx-auto">
+      {/* Main Split Layout: 3D Singapore Map + Editorial HUD Sidebar */}
+      <div className="flex-1 grid lg:grid-cols-12 gap-3.5 p-3.5 max-w-[1440px] w-full mx-auto">
         {/* Map Column */}
         <div className="lg:col-span-7 xl:col-span-8 flex flex-col gap-3">
-          <div className="flex-1 min-h-[380px] lg:min-h-[560px]">
+          <div className="relative flex-1 min-h-[380px] lg:min-h-[580px]">
             <SingaporeArcadeMap
               destination={room.destination}
               players={room.players}
               currentPlayerId={me?.id}
             />
+
+            {/* Floating Frosted Departure Alert Banner inside Map Viewport (Stitch Style) */}
+            {departureBanner && (
+              <div className="absolute top-14 left-3 right-3 z-20 max-w-lg">
+                <div className="rounded-2xl bg-[#291818]/95 backdrop-blur-md border border-[#5C2B2B] px-4 py-3 flex items-center justify-between gap-3 shadow-2xl">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Bell className="w-4 h-4 text-[#E06C65] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-arcade text-xs font-bold uppercase tracking-wide text-zinc-100">
+                        Chiong Now · Time to Leave
+                      </p>
+                      <p className="text-xs text-zinc-300 truncate">{departureBanner.message}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDepartureBanner(null)}
+                    className="p-1 rounded-lg hover:bg-white/10 text-zinc-400 hover:text-zinc-100 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Lobby Controls Bar */}
           {room.status === 'lobby' && (
-            <div className="rounded-2xl bg-slate-900 border border-amber-400/40 p-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs text-slate-300">
-                Share room <strong className="text-amber-300 font-arcade">{room.code}</strong>! Each friend starts automatically when their personal Leave-By time hits, or test with SG bots now.
+            <div className="rounded-2xl bg-[#181A1E] border border-[#2C3038] p-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-zinc-300">
+                Share room <strong className="text-zinc-100 font-mono-num">{room.code}</strong> — each friend starts automatically when their Leave-By time hits.
               </div>
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
                   onClick={() => void handleAddBots()}
-                  className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-arcade font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-[#22252B] hover:bg-[#2B2F37] border border-[#323640] text-xs font-medium text-zinc-200 flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <Bot className="w-3.5 h-3.5 text-cyan-300" />
-                  ADD SG BOTS
+                  <Bot className="w-3.5 h-3.5 text-zinc-400" />
+                  Add SG Bots
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     setCountdownTriggersServerStart(true);
                     setShowCountdown(true);
                   }}
-                  className="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-arcade font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#D93829] hover:bg-[#C22F21] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
-                  START STAGGERED RACE!
+                  Start Staggered Race
                 </button>
               </div>
             </div>
           )}
         </div>
 
-        {/* Right HUD Column */}
+        {/* Right Editorial HUD Column */}
         <div className="lg:col-span-5 xl:col-span-4 flex flex-col gap-3">
           <CommentaryFeed
             items={room.commentary}
@@ -977,6 +1045,7 @@ export function App() {
           <RaceHUD
             players={room.players}
             currentPlayerId={me?.id}
+            targetArrivalMs={room.targetArrivalMs}
             onStartIndividualEarly={(pid) => void handleStartIndividualEarly(pid)}
           />
 
