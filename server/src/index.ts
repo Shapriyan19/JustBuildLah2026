@@ -296,13 +296,8 @@ app.post('/api/rooms/:code/start', async (req, res) => {
     room = raceStore.startRace(code);
     broadcastRoom(room);
 
-    // Fire opening Gemini commentary asynchronously so race starts immediately
-    void generateCommentary({ room, eventType: 'start' }).then((comment) => {
-      raceStore.addCommentary(code, comment);
-      broadcastRoom(room!);
-    });
-
     if (simulate || room.isDemoMode) {
+      // Demo simulator awaits the opening Gemini commentary BEFORE starting movement
       void demoSimulator.start(
         code,
         (updated) => broadcastRoom(updated),
@@ -310,6 +305,11 @@ app.post('/api/rooms/:code/start', async (req, res) => {
           void notifyRaceFinished(finishedRoom);
         }
       );
+    } else {
+      void generateCommentary({ room, eventType: 'start' }).then((comment) => {
+        raceStore.addCommentary(code, comment);
+        broadcastRoom(room!);
+      });
     }
 
     res.json({ room });

@@ -9,6 +9,7 @@ interface ActiveSimulation {
   startedAtMs: number;
   targetDemoFinishMs: number;
   tick: number;
+  pausedForAI: boolean;
   lateAlertSent: boolean;
   finalLapSent: boolean;
   lastOvertakeTick: number;
@@ -27,34 +28,40 @@ export class DemoSimulator {
   ): Promise<void> {
     this.stop(code);
 
-    // Pre-compute real road / MRT / walking polylines + staggered individual Leave By times
+    // 1. Pre-compute real road / MRT / walking polylines + wait for opening Gemini AI audio
+    //    BEFORE karts start moving so the race never runs ahead of the API response!
     const room = raceStore.getRoom(code);
-    if (room) {
-      await Promise.all(
-        room.players.map(async (p) => {
-          if (p.routePath.length <= 2) {
-            const route = await computeTransportRoute(
-              p.startLocation,
-              { lat: room.destination.lat, lng: room.destination.lng },
-              p.transportMode
-            );
-            raceStore.attachPlayerRoute(code, p.id, route.path, route.distanceKm);
-          }
-        })
-      );
-      raceStore.applyDemoStaggeredSchedule(code);
-      onRoomUpdated(room);
-    }
+    if (!room) return;
+
+    await Promise.all([
+      ...room.players.map(async (p) => {
+        if (p.routePath.length <= 2) {
+          const route = await computeTransportRoute(
+            p.startLocation,
+            { lat: room.destination.lat, lng: room.destination.lng },
+            p.transportMode
+          );
+          raceStore.attachPlayerRoute(code, p.id, route.path, route.distanceKm);
+        }
+      }),
+      generateCommentary({ room, eventType: 'start' }).then((comment) => {
+        raceStore.addCommentary(code, comment);
+      }),
+    ]);
+
+    // Apply staggered schedule AFTER AI start commentary is ready so timers don't drift!
+    raceStore.applyDemoStaggeredSchedule(code);
+    onRoomUpdated(room);
 
     const startedAtMs = Date.now();
     const state: ActiveSimulation = {
       startedAtMs,
       targetDemoFinishMs: startedAtMs + DEMO_RACE_DURATION_MS,
       tick: 0,
+      pausedForAI: false,
       lateAlertSent: false,
       finalLapSent: false,
       lastOvertakeTick: -15,
-      // 350ms server ticks paired with 60fps client interpolation = buttery smooth movement
       timer: setInterval(() => {
         void this.step(code, state, onRoomUpdated, onRaceFinished);
       }, TICK_MS),
@@ -75,12 +82,31 @@ export class DemoSimulator {
     return this.active.has(code);
   }
 
+  /**
+   * Pauses kart movement while awaiting a Gemini API response so the race stays 100% synced
+   * with the commentary audio, then shifts targetDemoFinishMs by the pause duration.
+   */
+  private async runWhilePaused(state: ActiveSimulation, fn: () => Promise<void>): Promise<void> {
+    state.pausedForAI = true;
+    const pauseStart = Date.now();
+    try {
+      await fn();
+    } finally {
+      const pauseDuration = Date.now() - pauseStart;
+      state.targetDemoFinishMs += pauseDuration;
+      state.pausedForAI = false;
+    }
+  }
+
   private async step(
     code: string,
     state: ActiveSimulation,
     onRoomUpdated: (room: RaceRoom) => void,
     onRaceFinished?: (room: RaceRoom) => void
   ): Promise<void> {
+    // Hold kart movement whenever waiting for a Gemini API response
+    if (state.pausedForAI) return;
+
     const room = raceStore.getRoom(code);
     if (!room || room.status !== 'racing') {
       this.stop(code);
@@ -95,22 +121,17 @@ export class DemoSimulator {
     const nowMs = Date.now();
     for (const player of [...room.players]) {
       if (player.finishedAtMs !== undefined) continue;
-      // Wait until this individual racer's personalized Leave By start time is triggered!
       if (player.playerState !== 'racing') continue;
 
-      // Simulate one friend leaving 5-10 mins late past their Leave-By alert!
+      // Simulate one friend (Chloe) leaving 7 mins late past her Leave-By alert
       const lateDepartMs = (player.demoLateDepartSec ?? 0) * 1000;
       if (lateDepartMs > 0 && nowMs < player.leaveByMs + lateDepartMs) {
-        // Refresh fairness badge while visibly stuck at home past Leave-By time
         const res = raceStore.updatePlayerLocation(code, player.id, player.currentLocation, 0);
         latestRoom = res.room;
         continue;
       }
 
       const botProfile = DEMO_BOT_PROFILES.find((b) => b.name === player.name);
-
-      // Calibrate speed to each player's allotted travel window so punctual racers converge on
-      // the SAME target finish time, while the late starter finishes genuinely late behind them!
       const myStartMs = player.leaveByMs ?? state.startedAtMs;
       const allottedMs = Math.max(12_000, state.targetDemoFinishMs - myStartMs);
       const ticksToFinish = allottedMs / TICK_MS;
@@ -129,42 +150,47 @@ export class DemoSimulator {
 
     onRoomUpdated(latestRoom);
 
-    // Rate-limited Gemini commentary on key moments
-    if (overtakeLeaderName && state.tick - state.lastOvertakeTick >= 16 && !raceCompleted) {
+    // Pause kart ticks while Gemini generates commentary so audio & movement stay tightly in sync
+    if (overtakeLeaderName && state.tick - state.lastOvertakeTick >= 22 && !raceCompleted) {
       state.lastOvertakeTick = state.tick;
-      const comment = await generateCommentary({
-        room: latestRoom,
-        eventType: 'overtake',
-        highlightPlayerName: overtakeLeaderName,
+      await this.runWhilePaused(state, async () => {
+        const comment = await generateCommentary({
+          room: latestRoom,
+          eventType: 'overtake',
+          highlightPlayerName: overtakeLeaderName,
+        });
+        raceStore.addCommentary(code, comment);
+        onRoomUpdated(latestRoom);
       });
-      raceStore.addCommentary(code, comment);
-      onRoomUpdated(latestRoom);
     } else if (!state.lateAlertSent && !raceCompleted) {
-      // Trigger the Gemini late roast right when Chloe is visibly sitting at home past her Leave-By time!
       const latePlayer = latestRoom.players.find(
         (p) => (p.demoLateDepartSec ?? 0) > 0 && p.playerState === 'racing' && !p.hasDeparted
       );
       if (latePlayer) {
         state.lateAlertSent = true;
+        await this.runWhilePaused(state, async () => {
+          const comment = await generateCommentary({
+            room: latestRoom,
+            eventType: 'late_alert',
+            highlightPlayerName: latePlayer.name,
+            extraContext: `${latePlayer.name} is STILL at home 7 minutes past their Leave-By time (${latePlayer.transportMode.toUpperCase()}) while everyone else is on the way!`,
+          });
+          raceStore.addCommentary(code, comment);
+          onRoomUpdated(latestRoom);
+        });
+      }
+    } else if (!state.finalLapSent && latestRoom.players[0]?.progressPct >= 82 && !raceCompleted) {
+      state.finalLapSent = true;
+      const leader = latestRoom.players[0];
+      await this.runWhilePaused(state, async () => {
         const comment = await generateCommentary({
           room: latestRoom,
-          eventType: 'late_alert',
-          highlightPlayerName: latePlayer.name,
-          extraContext: `${latePlayer.name} is STILL at home 7 minutes past their Leave-By time (${latePlayer.transportMode.toUpperCase()}) while everyone else is on the way!`,
+          eventType: 'final_lap',
+          highlightPlayerName: leader?.name,
         });
         raceStore.addCommentary(code, comment);
         onRoomUpdated(latestRoom);
-      }
-    } else if (!state.finalLapSent && latestRoom.players[0]?.progressPct >= 80 && !raceCompleted) {
-      state.finalLapSent = true;
-      const leader = latestRoom.players[0];
-      const comment = await generateCommentary({
-        room: latestRoom,
-        eventType: 'final_lap',
-        highlightPlayerName: leader?.name,
       });
-      raceStore.addCommentary(code, comment);
-      onRoomUpdated(latestRoom);
     }
 
     if (raceCompleted) {

@@ -133,6 +133,10 @@ Extra context: ${extraContext ?? 'None'}`;
       const resp = await ai.models.generateContent({
         model: TEXT_MODEL,
         contents: prompt,
+        config: {
+          maxOutputTokens: 90,
+          thinkingConfig: { thinkingBudget: 0 },
+        },
       });
 
       const generated = resp.text?.trim();
@@ -204,7 +208,10 @@ Respond ONLY in valid JSON with this exact schema:
       const resp = await ai.models.generateContent({
         model: TEXT_MODEL,
         contents: [{ parts }],
-        config: { responseMimeType: 'application/json' },
+        config: {
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingBudget: 0 },
+        },
       });
 
       const raw = resp.text?.trim();
@@ -280,7 +287,10 @@ Respond ONLY in valid JSON:
       const resp = await ai.models.generateContent({
         model: TEXT_MODEL,
         contents: prompt,
-        config: { responseMimeType: 'application/json' },
+        config: {
+          responseMimeType: 'application/json',
+          thinkingConfig: { thinkingBudget: 0 },
+        },
       });
 
       const raw = resp.text?.trim();
